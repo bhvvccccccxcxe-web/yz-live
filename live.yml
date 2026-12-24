@@ -26,35 +26,19 @@ jobs:
           python3 -c "import PIL" 2>/dev/null || pip install --quiet pillow
           ffmpeg -version | head -1
 
-      - name: Cache recitation
-        uses: actions/cache@v4
-        with:
-          path: audio
-          key: audio-rotation-v2
-
       # Built BEFORE the slot wait so the download and the one-off audio build
       # never eat into the scheduled start time.
       - name: Assets
         run: |
           set -euo pipefail
           mkdir -p audio
-          : > audio/raw_list.txt
-          while IFS='|' read -r name url surah; do
-            [ -n "$name" ] || continue
-            f="audio/${name}-${surah}.mp3"
-            if [ ! -s "$f" ]; then
-              echo "downloading $name $surah"
-              curl -fsSL --retry 5 --retry-delay 3 --max-time 900 -o "$f" "${url}${surah}.mp3"
-            fi
-            printf "file '%s/%s'\n" "$GITHUB_WORKSPACE" "$f" >> audio/raw_list.txt
-          done < audio_plan.txt
-          # One continuous rotation file: every reciter normalised to the same
-          # 44.1k stereo so the concat is seamless, then looped as a single input.
-          if [ ! -s audio/cycle.mp3 ]; then
-            ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i audio/raw_list.txt \
-              -ar 44100 -ac 2 -c:a libmp3lame -b:a 96k audio/cycle.mp3
+          # Audio is synthesised on the runner by scripts/build_ambience.sh.
+          # Nothing is downloaded: no recitation, no library track, no third
+          # party audio of any kind can enter the stream.
+          if [ ! -s audio/ambience.flac ]; then
+            bash scripts/build_ambience.sh audio/ambience.flac
           fi
-          ffprobe -v error -show_entries format=duration -of csv=p=0 audio/cycle.mp3
+          ffprobe -v error -show_entries format=duration -of csv=p=0 audio/ambience.flac
           du -sh audio
           # Timer-following scene: when the break clips are on the branch, build one
           # 60-minute cycle (50 min study + 10 min break, frame exact) and loop that
@@ -120,8 +104,8 @@ jobs:
             python3 gen.py $((DUR + 300)) | ffmpeg -hide_banner -loglevel warning -stats \
               -re -stream_loop -1 -i "${BGIN}" \
               -f rawvideo -pix_fmt rgba -s 1280x720 -r 1 -i pipe:0 \
-              -re -stream_loop -1 -i audio/cycle.mp3 \
-              -filter_complex "[0:v]fps=10,format=rgba[bg];[1:v]fps=10[ov];[bg][ov]overlay=0:0:format=auto:shortest=0,format=yuv420p[v];[2:a]volume=0.14,aresample=48000,apad[a]" \
+              -re -stream_loop -1 -i audio/ambience.flac \
+              -filter_complex "[0:v]fps=10,format=rgba[bg];[1:v]fps=10[ov];[bg][ov]overlay=0:0:format=auto:shortest=0,format=yuv420p[v];[2:a]volume=0.6,aresample=48000,apad[a]" \
               -map "[v]" -map "[a]" -r 10 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 20 \
               -b:v 1500k -maxrate 1800k -bufsize 3000k \
               -c:a aac -b:a 128k -ar 48000 \
