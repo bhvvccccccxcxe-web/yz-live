@@ -5,17 +5,17 @@ AR = "٠١٢٣٤٥٦٧٨٩"
 def ar(n): return "".join(AR[int(c)] for c in str(n))
 def pad2(n): return ("0"+str(n)) if n < 10 else str(n)
 
-W, H = 1080, 1920
+W, H = 1280, 720
 HERE = os.path.dirname(os.path.abspath(__file__))
 FD = os.path.join(HERE, "fonts") + "/"
 if not os.path.exists(FD + "NotoKufiArabic-Bold.ttf"):
     FD = "/usr/share/fonts/truetype/noto/"
 
-f_time  = ImageFont.truetype(FD+"NotoKufiArabic-Bold.ttf", 150)
-f_label = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 74)
-f_cycle = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 54)
-f_clock = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 30)
-f_credit = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 40)
+f_time  = ImageFont.truetype(FD+"NotoKufiArabic-Bold.ttf", 66)
+f_label = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 34)
+f_cycle = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 26)
+f_clock = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 14)
+f_credit = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 20)
 
 STUDY = 50*60
 BREAK = 10*60
@@ -25,7 +25,7 @@ AMBER = (232,167,90)
 TEAL = (169,230,217)
 CAIRO_OFFSET = int(os.environ.get("CAIRO_OFFSET_SECONDS", "7200"))
 
-CX, CY, R = 540, 640, 300
+CX, CY, R = 268, 342, 122
 
 def now_local():
     # epoch + fixed offset: the machine's own timezone can never move the clock
@@ -56,25 +56,12 @@ def state_for(now):
 def ring_layer(color):
     glow = Image.new("RGBA", (W,H), (0,0,0,0))
     d = ImageDraw.Draw(glow)
-    d.ellipse([CX-R-8, CY-R-8, CX+R+8, CY+R+8], outline=color+(70,), width=30)
-    glow = glow.filter(ImageFilter.GaussianBlur(20))
+    d.ellipse([CX-R-5, CY-R-5, CX+R+5, CY+R+5], outline=color+(70,), width=14)
+    glow = glow.filter(ImageFilter.GaussianBlur(9))
     base = Image.new("RGBA", (W,H), (0,0,0,0))
     d2 = ImageDraw.Draw(base)
-    d2.ellipse([CX-R, CY-R, CX+R, CY+R], outline=color+(210,), width=9)
+    d2.ellipse([CX-R, CY-R, CX+R, CY+R], outline=color+(210,), width=4)
     return Image.alpha_composite(glow, base)
-
-def scrim_layer():
-    """Soft dark vignette behind the timer block so the type reads over the scene.
-
-    Full bleed means the picture runs edge to edge, so contrast comes from a
-    blurred ellipse rather than a panel with visible edges.
-    """
-    lay = Image.new("RGBA", (W,H), (0,0,0,0))
-    d = ImageDraw.Draw(lay)
-    d.ellipse([CX-470, CY-560, CX+470, CY+520], fill=(8,7,6,140))
-    return lay.filter(ImageFilter.GaussianBlur(90))
-
-SCRIM = scrim_layer()
 
 RING_STUDY = ring_layer(AMBER)
 RING_BREAK = ring_layer(TEAL)
@@ -83,11 +70,11 @@ def ink_layer(w, h):
     return Image.new("RGBA", (w,h), (0,0,0,0))
 
 def text_layer(txt, font, color, direction=None):
-    tmp = ink_layer(1700, 460)
+    tmp = ink_layer(900, 200)
     d = ImageDraw.Draw(tmp)
     kw = {"anchor": "ls"}
     if direction: kw["direction"] = direction
-    d.text((80, 340), txt, font=font, fill=color, **kw)
+    d.text((60, 150), txt, font=font, fill=color, **kw)
     bb = tmp.getbbox()
     return tmp.crop(bb) if bb else None
 
@@ -98,16 +85,16 @@ def paste_center(canvas, layer, cx, cy):
 def timer_layer(rem):
     m, s = rem//60, rem % 60
     p1, p2 = ar(pad2(m)), ar(pad2(s))
-    tmp = ink_layer(1200, 420)
+    tmp = ink_layer(700, 200)
     d = ImageDraw.Draw(tmp)
     w1 = d.textlength(p1, font=f_time)
     w2 = d.textlength(p2, font=f_time)
-    g1, cw, g2 = 26, 18, 22
-    x = 80; base_y = 330
+    g1, cw, g2 = 13, 9, 11
+    x = 60; base_y = 160
     d.text((x, base_y), p1, font=f_time, fill=INK+(255,), anchor="ls", direction="ltr")
     cx = x + w1 + g1
-    d.rectangle([cx, base_y-104, cx+cw, base_y-84], fill=INK+(255,))
-    d.rectangle([cx, base_y-48, cx+cw, base_y-28], fill=INK+(255,))
+    d.rectangle([cx, base_y-46, cx+cw, base_y-37], fill=INK+(255,))
+    d.rectangle([cx, base_y-21, cx+cw, base_y-12], fill=INK+(255,))
     d.text((cx+cw+g2, base_y), p2, font=f_time, fill=INK+(255,), anchor="ls", direction="ltr")
     bb = tmp.getbbox()
     return tmp.crop(bb)
@@ -116,20 +103,18 @@ def clock_layer(now):
     h = now.hour
     suffix = "ص" if h < 12 else "م"
     h12 = h % 12 or 12
-    return text_layer(ar(h12) + ":" + ar(pad2(now.minute)) + " " + suffix, f_clock, (247,238,226,190), direction="rtl")
+    return text_layer(ar(h12) + ":" + ar(pad2(now.minute)) + " " + suffix, f_clock, (247,238,226,150), direction="rtl")
 
 def build(now):
     st, rem, rnd = state_for(now)
     study = st == "study"
-    fr = SCRIM.copy()
-    fr.alpha_composite(RING_STUDY if study else RING_BREAK)
+    fr = (RING_STUDY if study else RING_BREAK).copy()
     paste_center(fr, timer_layer(rem), CX, CY)
     paste_center(fr, text_layer("وقت المذاكرة" if study else "وقت الراحة", f_label,
-                               (255,217,160,255) if study else (169,230,217,255)), CX, CY-R-96)
-    paste_center(fr, text_layer("الجولة " + ar(rnd), f_cycle, (247,238,226,255)), CX, CY+R+86)
-    paste_center(fr, text_layer("تلاوة عادل الكلباني", f_credit, (247,238,226,205)), CX, CY+R+160)
-    paste_center(fr, text_layer("يلا نذاكر", f_cycle, (247,238,226,200)), CX, H-120)
-    paste_center(fr, clock_layer(now), 150, H-120)
+                               (255,217,160,255) if study else (169,230,217,255)), CX, CY-R-58)
+    paste_center(fr, text_layer("الجولة " + ar(rnd), f_cycle, (247,238,226,255)), CX, CY+R+44)
+    paste_center(fr, text_layer("تلاوة عادل الكلباني", f_credit, (247,238,226,150)), CX, CY+R+84)
+    paste_center(fr, clock_layer(now), 74, 688)
     return fr
 
 def main():
