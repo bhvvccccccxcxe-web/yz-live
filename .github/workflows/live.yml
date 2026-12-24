@@ -15,8 +15,8 @@ on:
         description: 'ambience (our own calm bed) or recitation'
         default: 'ambience'
       card_hold:
-        description: 'seconds to hold the tribute card at the head of the run'
-        default: '20'
+        description: 'seconds of tribute card at the head of the run; 0 = no tribute'
+        default: '0'
 jobs:
   stream:
     runs-on: ubuntu-latest
@@ -105,7 +105,7 @@ jobs:
       - name: Stream
         env:
           YT_KEY: ${{ secrets.YT_KEY }}
-          TRIBUTE_BLOCK_SECS: ${{ inputs.card_hold || '300' }}
+          TRIBUTE_BLOCK_SECS: ${{ inputs.card_hold || '0' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail

@@ -520,7 +520,7 @@ def draw_tribute(canvas, x, y, w):
 TRIBUTE_CARD = os.environ.get("TRIBUTE_CARD", "scene/tribute-1.png")
 TRIBUTE_GLOB = os.environ.get("TRIBUTE_GLOB", "scene/tribute-*.png")
 CARD_PAGE_SECS = int(os.environ.get("TRIBUTE_PAGE_SECS", "60"))
-CARD_BLOCK_SECS = int(os.environ.get("TRIBUTE_BLOCK_SECS", "120"))
+CARD_BLOCK_SECS = int(os.environ.get("TRIBUTE_BLOCK_SECS", "0"))   # 0 = tribute off
 CARD_HEAD_SECS = int(os.environ.get("TRIBUTE_HEAD", "300"))
 CARD_HALF_SECS = 20
 RUN_T0 = time.time()
@@ -559,6 +559,8 @@ def _page_image(path):
 def tribute_due():
     """One short tribute block at the head of the run: the pages turn every
     CARD_PAGE_SECS until the block is over, then the study scene runs the rest."""
+    if CARD_BLOCK_SECS <= 0:
+        return False
     return (time.time() - RUN_T0) < CARD_BLOCK_SECS
 
 def _block_offset():
