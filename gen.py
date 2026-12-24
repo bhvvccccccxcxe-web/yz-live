@@ -875,7 +875,7 @@ def build(now):
         _bn = break_name_layer()
         if _bn is not None:
             fr.alpha_composite(_bn, (int(round(51 / 1920.0 * W)), int(round(881 / 1080.0 * H))))
-    lay = text_layer(" ", _fch("reg", int(round(22 * S))), (232, 167, 90, 255), direction="rtl")  # the caption is burned into the scene
+    lay = text_layer("ذاكر معانا", _fch("reg", int(round(22 * S))), (232, 167, 90, 255), direction="rtl")  # the caption is burned into the scene
     if lay is not None:
         fr.alpha_composite(lay, (int(round(46 * S)), int(round(658 * S))))
     draw_channel_card(fr)
