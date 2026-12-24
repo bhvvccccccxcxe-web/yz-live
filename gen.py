@@ -68,6 +68,11 @@ def _day_of(obj):
 def _norm(items):
     out = []
     for it in items:
+        if isinstance(it, (list, tuple)) and len(it) >= 2:
+            nm, mv = it[0], it[1]
+            if isinstance(nm, str) and nm.strip() and isinstance(mv, (int, float)) and not isinstance(mv, bool):
+                out.append((nm.strip()[:26], float(mv)))
+            continue
         if not isinstance(it, dict):
             continue
         name = None
