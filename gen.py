@@ -340,7 +340,7 @@ def _poller():
 _load_cache()
 
 
-CX, CY, R = 268, 342, 122
+CX, CY, R = int(os.environ.get("RING_CX", "520")), int(os.environ.get("RING_CY", "342")), 122
 
 def now_local():
     # epoch + fixed offset: the machine's own timezone can never move the clock
@@ -621,6 +621,20 @@ def tribute_frame():
         pass
     return fr
 
+PANEL_CARD = os.environ.get("PANEL_CARD", "scene/tribute-panel.png")
+
+def draw_panel_card(canvas):
+    """The site's own tribute card, small, as part of the scene. It replaces the
+    cream list entirely: the names live inside its frame."""
+    im = _page_image(PANEL_CARD)
+    if im is None:
+        return
+    w = int(os.environ.get("PANEL_CARD_W", "320"))
+    h = max(1, int(round(im.height * w / float(im.width))))
+    x = int(os.environ.get("PANEL_CARD_X", "24"))
+    y = H - h - int(os.environ.get("PANEL_CARD_PAD", "10"))
+    canvas.alpha_composite(im.convert("RGBA").resize((w, h), Image.LANCZOS), (x, y))
+
 def build(now):
     if tribute_due():
         tf = tribute_frame()
@@ -638,7 +652,7 @@ def build(now):
         lay = text_layer(CREDIT, f_credit, (247,238,226,120), direction="rtl")
         if lay is not None:
             fr.alpha_composite(lay, (W - 24 - lay.width, H - 26 - lay.height))
-    draw_tribute(fr, 232, 500, 306)
+    draw_panel_card(fr)
     return fr
 
 def main():
