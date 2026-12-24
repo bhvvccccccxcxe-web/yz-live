@@ -10,6 +10,6 @@ for d in (-1, 0, 1):
         cands.append(day + d * 86400 + h * 3600)
 target = min(c for c in cands if c >= now - 1800)
 delay = max(0, target - now)
-if delay > 2400:
+if delay > 3000:
     delay = 0
 print(delay)
