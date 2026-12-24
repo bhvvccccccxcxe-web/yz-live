@@ -1,8 +1,11 @@
 name: live
 on:
   schedule:
-    # 09:25 / 14:25 / 19:25 Cairo (UTC+2) - each job waits for its slot at 10:00 / 15:00 / 20:00
-    - cron: '25 7,12,17 * * *'
+    # 05:55 / 11:55 / 17:55 / 23:55 Cairo (UTC+2), i.e. five minutes before each
+    # six-hour boundary. scripts/slot.py streams until seven minutes before the
+    # next boundary, so the break is about four to five minutes and the next
+    # fire always lands on a free stream key. Same broadcast, same URL.
+    - cron: '55 3,9,15,21 * * *'
   workflow_dispatch:
     inputs:
       duration:
