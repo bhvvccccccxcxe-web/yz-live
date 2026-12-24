@@ -56,11 +56,11 @@ def timer_layer(rem):
     w2 = d.textlength(p2, font=f_time)
     g1, cw, g2 = 17, 12, 15
     x = 60; base_y = 160
-    d.text((x, base_y), p1, font=f_time, fill=INK+(255,), anchor="ls")
+    d.text((x, base_y), p1, font=f_time, fill=INK+(255,), anchor="ls", direction="ltr")
     cx = x + w1 + g1
     d.rectangle([cx, base_y-60, cx+cw, base_y-48], fill=INK+(255,))
     d.rectangle([cx, base_y-27, cx+cw, base_y-15], fill=INK+(255,))
-    d.text((cx+cw+g2, base_y), p2, font=f_time, fill=INK+(255,), anchor="ls")
+    d.text((cx+cw+g2, base_y), p2, font=f_time, fill=INK+(255,), anchor="ls", direction="ltr")
     bb = tmp.getbbox()
     return tmp.crop(bb)
 
