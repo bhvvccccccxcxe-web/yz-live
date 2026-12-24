@@ -452,7 +452,7 @@ def draw_tribute(canvas, x, y, w):
         except Exception:
             d2.text((x + w - pad, cy + 11), "أكثر متابعة", font=f_board_title_sm, fill=(169, 230, 217, 225), anchor="rm")
         cy += 24
-        _draw_rows(canvas, live, x, cy, w, pad, 23, f_board_name_sm, f_board_name_sm1, f_board_min_sm, accent_first=False)
+        _draw_rows(canvas, live, x, cy, w, pad, 23, f_board_name_sm, f_board_name_sm1, f_board_min_sm, accent_first=False, unit="")
 
 def build(now):
     st, rem, rnd = state_for(now)
