@@ -21,6 +21,11 @@ STUDY = 50*60
 BREAK = 10*60
 CYCLE = STUDY + BREAK
 INK = (247,238,226)
+CAIRO_OFFSET = int(os.environ.get("CAIRO_OFFSET_SECONDS", "7200"))
+
+def now_local():
+    # Derived from the epoch plus a fixed offset, so the runner's own timezone can never move the clock.
+    return datetime.datetime.utcfromtimestamp(time.time() + CAIRO_OFFSET)
 
 def state_for(now):
     d = now.replace(hour=10, minute=0, second=0, microsecond=0)
@@ -91,7 +96,7 @@ def main():
     nxt = start
     n = 0
     while True:
-        now = datetime.datetime.now()
+        now = now_local()
         fr = build(now)
         data = fr.tobytes()
         while time.time() >= nxt:

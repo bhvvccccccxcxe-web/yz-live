@@ -60,6 +60,8 @@ jobs:
           set -o pipefail
           DUR="${{ inputs.duration }}"
           [ -n "$DUR" ] || DUR=18090
+          echo "runner date: $(date -Is)  python now: $(python3 -c 'import datetime;print(datetime.datetime.now())')"
+          python3 -c "import importlib.util,time;spec=importlib.util.spec_from_file_location('g','gen.py');g=importlib.util.module_from_spec(spec);spec.loader.exec_module(g);n=g.now_local();print('encoder local',n.strftime('%H:%M:%S'),'state',g.state_for(n))"
           echo "streaming for ${DUR}s"
           for attempt in 1 2 3; do
             python3 gen.py $((DUR + 300)) | ffmpeg -hide_banner -loglevel warning -stats \
