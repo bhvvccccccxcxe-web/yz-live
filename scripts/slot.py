@@ -4,7 +4,7 @@ OFFSET = int(os.environ.get("CAIRO_OFFSET_SECONDS", "7200"))
 now = int(time.time()) + OFFSET
 day = now - (now % 86400)
 # slot hour -> seconds to stream from that slot (overlaps the next job by 90s)
-PLAN = {10: 18090, 15: 18090, 20: 7290}
+PLAN = {10: 18090, 15: 18090, 20: 6600}
 cands = []
 for d in (-1, 0, 1):
     for h, dur in PLAN.items():
