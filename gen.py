@@ -113,7 +113,6 @@ def build(now):
     paste_center(fr, text_layer("وقت المذاكرة" if study else "وقت الراحة", f_label,
                                (255,217,160,255) if study else (169,230,217,255)), CX, CY-R-58)
     paste_center(fr, text_layer("الجولة " + ar(rnd), f_cycle, (247,238,226,255)), CX, CY+R+44)
-    paste_center(fr, text_layer("تلاوة عادل الكلباني", f_credit, (247,238,226,150)), CX, CY+R+84)
     paste_center(fr, clock_layer(now), 74, 688)
     return fr
 
