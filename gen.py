@@ -875,7 +875,7 @@ def build(now):
         _bn = break_name_layer()
         if _bn is not None:
             fr.alpha_composite(_bn, (int(round(51 / 1920.0 * W)), int(round(881 / 1080.0 * H))))
-    lay = text_layer(" ", _fch("reg", int(round(22 * S))), (232, 167, 90, 255), direction="rtl")
+    lay = text_layer(" ", _fch("reg", int(round(22 * S))), (232, 167, 90, 255), direction="rtl")  # the caption is burned into the scene
     if lay is not None:
         fr.alpha_composite(lay, (int(round(46 * S)), int(round(658 * S))))
     draw_channel_card(fr)
@@ -902,7 +902,9 @@ def main():
             out.write(data); out.flush()
             nxt += 1.0
         if duration and time.time() - start >= duration: break
-        time.sleep(max(0.0, min(0.25, nxt - time.time())))def draw_chat_strip(canvas):
+        time.sleep(max(0.0, min(0.25, nxt - time.time())))
+
+def draw_chat_strip(canvas):
     """Top strip: the day's most active chatters. Off by default until the
     layout holds for long and Arabic handles: every cell is measured and the
     name is cut to the room it has, so nothing can run into the next cell or
