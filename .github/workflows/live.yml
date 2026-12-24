@@ -46,6 +46,7 @@ jobs:
           else
             [ -s audio/recitation.mp3 ] || bash scripts/build_recitation.sh audio/recitation.mp3
             echo "AUDIO=audio/recitation.mp3" >> "$GITHUB_ENV"
+            echo "CREDIT_TEXT=تلاوة محمد القلاجي" >> "$GITHUB_ENV"
           fi
           ls -la audio
           du -sh audio

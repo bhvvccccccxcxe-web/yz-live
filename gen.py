@@ -24,6 +24,7 @@ INK = (247,238,226)
 AMBER = (232,167,90)
 TEAL = (169,230,217)
 CAIRO_OFFSET = int(os.environ.get("CAIRO_OFFSET_SECONDS", "7200"))
+CREDIT = os.environ.get("CREDIT_TEXT", "").strip()
 
 CX, CY, R = 268, 342, 122
 
@@ -114,6 +115,10 @@ def build(now):
                                (255,217,160,255) if study else (169,230,217,255)), CX, CY-R-58)
     paste_center(fr, text_layer("الجولة " + ar(rnd), f_cycle, (247,238,226,255)), CX, CY+R+44)
     paste_center(fr, clock_layer(now), 74, 688)
+    if CREDIT:
+        lay = text_layer(CREDIT, f_credit, (247,238,226,120), direction="rtl")
+        if lay is not None:
+            fr.alpha_composite(lay, (W - 24 - lay.width, H - 26 - lay.height))
     return fr
 
 def main():
