@@ -81,6 +81,32 @@ jobs:
           echo "duration=${DUR}" >> "$GITHUB_OUTPUT"
           echo "starting at $(date -Is)"
 
+      # A cron fire can arrive hours late; by then another run is already
+      # streaming, and a second encoder on the same stream key fights the first.
+      # Only scheduled fires are gated - a manual dispatch is how a handover is
+      # done on purpose, so it must still be able to overlap.
+      - name: Skip if a run is already streaming
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          OTHERS=$(curl -s -H "Authorization: Bearer ${GH_TOKEN}" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/runs?status=in_progress&per_page=30" \
+            | python3 -c "
+import json,os,sys
+me=int(os.environ.get('GITHUB_RUN_ID','0'))
+try:
+    d=json.load(sys.stdin)
+except Exception:
+    print(0); raise SystemExit
+print(sum(1 for r in d.get('workflow_runs',[]) if r.get('id')!=me and r.get('name')=='live'))")
+          echo "other in-progress live runs: ${OTHERS:-0}"
+          if [ "${OTHERS:-0}" -gt 0 ]; then
+            echo "another live run is already streaming - skipping this scheduled fire"
+            exit 0
+          fi
+
       - name: Stream
         env:
           YT_KEY: ${{ secrets.YT_KEY }}
