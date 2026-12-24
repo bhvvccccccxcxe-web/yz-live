@@ -784,17 +784,18 @@ def draw_channel_card(canvas):
     """Bottom-left corner: the channel itself, not the site's honour list.
     Cream and gold, small, part of the scene."""
     w = int(round(286 * S))
-    h = int(round(122 * S))
+    h = int(round(104 * S))
     x = int(round(24 * S))
-    y = H - h - int(round(10 * S))
+    # the background video carries its own «يلا نذاكر / ذاكر معانا ١٢ ساعة» in the
+    # bottom-left corner, so this block sits directly above it and repeats no name
+    y = H - h - int(round(152 * S))
     d = ImageDraw.Draw(canvas)
     d.rounded_rectangle([x, y, x + w, y + h], radius=int(round(14 * S)),
                         fill=(250, 244, 233, 236), outline=(198, 160, 96, 255),
                         width=max(1, int(round(2 * S))))
     lines = [
-        ("يلا نذاكر", _fch("bold", int(round(29 * S))), (146, 104, 34, 255), int(round(16 * S))),
-        ("اشترك في القناة", _fch("reg", int(round(20 * S))), (62, 48, 30, 255), int(round(60 * S))),
-        (CHANNEL_HANDLE, _fch("latin", int(round(18 * S))), (120, 86, 40, 255), int(round(90 * S))),
+        ("اشترك في القناة", _fch("bold", int(round(23 * S))), (146, 104, 34, 255), int(round(20 * S))),
+        (CHANNEL_HANDLE, _fch("latin", int(round(20 * S))), (62, 48, 30, 255), int(round(62 * S))),
     ]
     for txt, font, color, dy in lines:
         lay = text_layer(txt, font, color, direction=("ltr" if txt.startswith("@") else "rtl"))
