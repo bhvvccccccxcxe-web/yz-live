@@ -382,7 +382,7 @@ f_latin_min  = ImageFont.truetype(LATIN_FD, 19)
 def has_arabic(t):
     return any("\u0600" <= ch <= "\u06ff" for ch in t)
 
-def _draw_rows(canvas, rows, x, y, w, pad, row_h, f_name, f_name1, f_min, accent_first=True):
+def _draw_rows(canvas, rows, x, y, w, pad, row_h, f_name, f_name1, f_min, accent_first=True, unit=" د"):
     d = ImageDraw.Draw(canvas)
     for i, (name, mins) in enumerate(rows):
         cy = y + row_h * i + row_h // 2
@@ -390,7 +390,7 @@ def _draw_rows(canvas, rows, x, y, w, pad, row_h, f_name, f_name1, f_min, accent
         col = (255, 217, 160, 255) if first else (247, 238, 226, 218)
         fnt = f_name1 if first else f_name
         mcol = (232, 167, 90, 240) if first else (247, 238, 226, 165)
-        m = ar(int(mins)) + " د"
+        m = ar(int(mins)) + unit
         try:
             d.text((x + pad, cy), m, font=f_min, fill=mcol, anchor="lm", direction="rtl")
         except Exception:
