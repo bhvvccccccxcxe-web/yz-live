@@ -43,16 +43,20 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p audio
-          # Audio source is chosen per dispatch. recitation = Adel Al-Kalbani
-          # from mp3quran's credited files; ambience = our own synthesised bed,
-          # which stays in the repo as the one-command fallback.
+          # Audio source is chosen per dispatch. recitation = the Aaqib Azeez
+          # bed built by scripts/build_recitation.sh (CC0, Wikimedia Commons),
+          # with the committed clip as its fallback; ambience = our own
+          # synthesised bed, which stays in the repo as the one-command fallback.
+          # The credit line is whatever bed the build actually produced, read
+          # from audio/credit.txt, so the stream never names the wrong reciter.
           if [ "${AUDIO_CHOICE}" != "recitation" ]; then
             [ -s audio/rain.flac ] || bash scripts/build_rain.sh audio/rain.flac
             echo "AUDIO=audio/rain.flac" >> "$GITHUB_ENV"
           else
             [ -s audio/recitation.mp3 ] || bash scripts/build_recitation.sh audio/recitation.mp3
             echo "AUDIO=audio/recitation.mp3" >> "$GITHUB_ENV"
-            echo "CREDIT_TEXT=تلاوة محمد القلاجي" >> "$GITHUB_ENV"
+            echo "CREDIT_TEXT=$(cat audio/credit.txt)" >> "$GITHUB_ENV"
+            echo "recitation credit: $(cat audio/credit.txt)"
           fi
           ls -la audio
           du -sh audio
