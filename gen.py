@@ -5,18 +5,19 @@ AR = "٠١٢٣٤٥٦٧٨٩"
 def ar(n): return "".join(AR[int(c)] for c in str(n))
 def pad2(n): return ("0"+str(n)) if n < 10 else str(n)
 
-W, H = 1280, 720
+S = float(os.environ.get("SCALE", "1"))   # 1.5 renders a native 1080p frame
+W, H = int(round(1280 * S)), int(round(720 * S))
 HERE = os.path.dirname(os.path.abspath(__file__))
 FD = os.path.join(HERE, "fonts") + "/"
 if not os.path.exists(FD + "NotoKufiArabic-Bold.ttf"):
     FD = "/usr/share/fonts/truetype/noto/"
 
-f_time  = ImageFont.truetype(FD+"NotoKufiArabic-Bold.ttf", 66)
-f_label = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 34)
-f_cycle = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 26)
-f_clock = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 14)
-f_credit = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 20)
-f_tribute_line = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 36)
+f_time  = ImageFont.truetype(FD+"NotoKufiArabic-Bold.ttf", int(round(66*S)))
+f_label = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", int(round(34*S)))
+f_cycle = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", int(round(26*S)))
+f_clock = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", int(round(14*S)))
+f_credit = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", int(round(20*S)))
+f_tribute_line = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", int(round(36*S)))
 
 STUDY = 50*60
 BREAK = 10*60
@@ -340,7 +341,7 @@ def _poller():
 _load_cache()
 
 
-CX, CY, R = int(os.environ.get("RING_CX", "520")), int(os.environ.get("RING_CY", "342")), 122
+CX, CY, R = int(int(os.environ.get("RING_CX", "520"))*S), int(int(os.environ.get("RING_CY", "342"))*S), int(round(122*S))
 
 def now_local():
     # epoch + fixed offset: the machine's own timezone can never move the clock
@@ -371,11 +372,12 @@ def state_for(now):
 def ring_layer(color):
     glow = Image.new("RGBA", (W,H), (0,0,0,0))
     d = ImageDraw.Draw(glow)
-    d.ellipse([CX-R-5, CY-R-5, CX+R+5, CY+R+5], outline=color+(70,), width=14)
-    glow = glow.filter(ImageFilter.GaussianBlur(9))
+    q = int(round(5*S))
+    d.ellipse([CX-R-q, CY-R-q, CX+R+q, CY+R+q], outline=color+(70,), width=max(2,int(round(14*S))))
+    glow = glow.filter(ImageFilter.GaussianBlur(9*S))
     base = Image.new("RGBA", (W,H), (0,0,0,0))
     d2 = ImageDraw.Draw(base)
-    d2.ellipse([CX-R, CY-R, CX+R, CY+R], outline=color+(210,), width=4)
+    d2.ellipse([CX-R, CY-R, CX+R, CY+R], outline=color+(210,), width=max(2,int(round(4*S))))
     return Image.alpha_composite(glow, base)
 
 RING_STUDY = ring_layer(AMBER)
@@ -385,11 +387,11 @@ def ink_layer(w, h):
     return Image.new("RGBA", (w,h), (0,0,0,0))
 
 def text_layer(txt, font, color, direction=None):
-    tmp = ink_layer(900, 200)
+    tmp = ink_layer(int(round(900*S)), int(round(200*S)))
     d = ImageDraw.Draw(tmp)
     kw = {"anchor": "ls"}
     if direction: kw["direction"] = direction
-    d.text((60, 150), txt, font=font, fill=color, **kw)
+    d.text((int(round(60*S)), int(round(150*S))), txt, font=font, fill=color, **kw)
     bb = tmp.getbbox()
     return tmp.crop(bb) if bb else None
 
@@ -400,16 +402,16 @@ def paste_center(canvas, layer, cx, cy):
 def timer_layer(rem):
     m, s = rem//60, rem % 60
     p1, p2 = ar(pad2(m)), ar(pad2(s))
-    tmp = ink_layer(700, 200)
+    tmp = ink_layer(int(round(700*S)), int(round(200*S)))
     d = ImageDraw.Draw(tmp)
     w1 = d.textlength(p1, font=f_time)
     w2 = d.textlength(p2, font=f_time)
-    g1, cw, g2 = 13, 9, 11
-    x = 60; base_y = 160
+    g1, cw, g2 = int(round(13*S)), int(round(9*S)), int(round(11*S))
+    x = int(round(60*S)); base_y = int(round(160*S))
     d.text((x, base_y), p1, font=f_time, fill=INK+(255,), anchor="ls", direction="ltr")
     cx = x + w1 + g1
-    d.rectangle([cx, base_y-46, cx+cw, base_y-37], fill=INK+(255,))
-    d.rectangle([cx, base_y-21, cx+cw, base_y-12], fill=INK+(255,))
+    d.rectangle([cx, base_y-int(round(46*S)), cx+cw, base_y-int(round(37*S))], fill=INK+(255,))
+    d.rectangle([cx, base_y-int(round(21*S)), cx+cw, base_y-int(round(12*S))], fill=INK+(255,))
     d.text((cx+cw+g2, base_y), p2, font=f_time, fill=INK+(255,), anchor="ls", direction="ltr")
     bb = tmp.getbbox()
     return tmp.crop(bb)
@@ -421,19 +423,19 @@ def clock_layer(now):
     return text_layer(ar(h12) + ":" + ar(pad2(now.minute)) + " " + suffix, f_clock, (247,238,226,150), direction="rtl")
 
 
-f_board_title = ImageFont.truetype(FD+"NotoKufiArabic-Bold.ttf", 19)
-f_board_name  = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 20)
-f_board_name1 = ImageFont.truetype(FD+"NotoKufiArabic-Bold.ttf", 20)
-f_board_min   = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 17)
+f_board_title = ImageFont.truetype(FD+"NotoKufiArabic-Bold.ttf", int(round(19*S)))
+f_board_name  = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", int(round(20*S)))
+f_board_name1 = ImageFont.truetype(FD+"NotoKufiArabic-Bold.ttf", int(round(20*S)))
+f_board_min   = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", int(round(17*S)))
 LATIN_FD = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 if not os.path.exists(LATIN_FD):
     LATIN_FD = FD + "NotoKufiArabic-Regular.ttf"
-f_latin      = ImageFont.truetype(LATIN_FD, 21)
-f_board_title_sm = ImageFont.truetype(FD+"NotoKufiArabic-Bold.ttf", 17)
-f_board_name_sm  = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 18)
-f_board_name_sm1 = ImageFont.truetype(FD+"NotoKufiArabic-Bold.ttf", 18)
-f_board_min_sm   = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 16)
-f_latin_min  = ImageFont.truetype(LATIN_FD, 19)
+f_latin      = ImageFont.truetype(LATIN_FD, int(round(21*S)))
+f_board_title_sm = ImageFont.truetype(FD+"NotoKufiArabic-Bold.ttf", int(round(17*S)))
+f_board_name_sm  = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", int(round(18*S)))
+f_board_name_sm1 = ImageFont.truetype(FD+"NotoKufiArabic-Bold.ttf", int(round(18*S)))
+f_board_min_sm   = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", int(round(16*S)))
+f_latin_min  = ImageFont.truetype(LATIN_FD, int(round(19*S)))
 
 def has_arabic(t):
     return any("\u0600" <= ch <= "\u06ff" for ch in t)
@@ -610,7 +612,7 @@ def tribute_frame():
     fr = _warm_bg().convert("RGBA")
     ch = H
     cw = max(1, int(round(card.width * ch / float(card.height))))
-    cx = W - cw - 135
+    cx = W - cw - int(round(135*S))
     fr.paste(card.resize((cw, ch), Image.LANCZOS), (cx, 0))
     try:
         lay = text_layer("شكرًا لكل من ذاكر معنا", f_tribute_line, (138, 106, 60, 255), direction="rtl")
@@ -622,6 +624,7 @@ def tribute_frame():
     return fr
 
 PANEL_CARD = os.environ.get("PANEL_CARD", "scene/tribute-panel.png")
+_CARD_CACHE = {}
 
 def draw_panel_card(canvas):
     """The site's own tribute card, small, as part of the scene. It replaces the
@@ -629,11 +632,16 @@ def draw_panel_card(canvas):
     im = _page_image(PANEL_CARD)
     if im is None:
         return
-    w = int(os.environ.get("PANEL_CARD_W", "320"))
+    w = int(round(int(os.environ.get("PANEL_CARD_W", "250")) * S))
     h = max(1, int(round(im.height * w / float(im.width))))
-    x = int(os.environ.get("PANEL_CARD_X", "24"))
-    y = H - h - int(os.environ.get("PANEL_CARD_PAD", "10"))
-    canvas.alpha_composite(im.convert("RGBA").resize((w, h), Image.LANCZOS), (x, y))
+    x = int(round(int(os.environ.get("PANEL_CARD_X", "24")) * S))
+    y = H - h - int(round(int(os.environ.get("PANEL_CARD_PAD", "10")) * S))
+    key = (PANEL_CARD, w, h)
+    cached = _CARD_CACHE.get(key)
+    if cached is None:
+        cached = im.convert("RGBA").resize((w, h), Image.LANCZOS)
+        _CARD_CACHE[key] = cached
+    canvas.alpha_composite(cached, (x, y))
 
 def build(now):
     if tribute_due():
@@ -645,13 +653,13 @@ def build(now):
     fr = (RING_STUDY if study else RING_BREAK).copy()
     paste_center(fr, timer_layer(rem), CX, CY)
     paste_center(fr, text_layer("وقت المذاكرة" if study else "وقت الراحة", f_label,
-                               (255,217,160,255) if study else (169,230,217,255)), CX, CY-R-58)
-    paste_center(fr, text_layer("الجولة " + ar(rnd), f_cycle, (247,238,226,255)), CX, CY+R+10)
-    paste_center(fr, clock_layer(now), 74, 688)
+                               (255,217,160,255) if study else (169,230,217,255)), CX, CY-int(round(58*S)))
+    paste_center(fr, text_layer("الجولة " + ar(rnd), f_cycle, (247,238,226,255)), CX, CY+R+int(round(10*S)))
+    paste_center(fr, clock_layer(now), int(round(74*S)), int(round(688*S)))
     if CREDIT:
         lay = text_layer(CREDIT, f_credit, (247,238,226,120), direction="rtl")
         if lay is not None:
-            fr.alpha_composite(lay, (W - 24 - lay.width, H - 26 - lay.height))
+            fr.alpha_composite(lay, (W - int(round(24*S)) - lay.width, H - int(round(26*S)) - lay.height))
     draw_panel_card(fr)
     return fr
 

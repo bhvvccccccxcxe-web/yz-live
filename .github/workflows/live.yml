@@ -106,6 +106,7 @@ jobs:
         env:
           YT_KEY: ${{ secrets.YT_KEY }}
           TRIBUTE_BLOCK_SECS: ${{ inputs.card_hold || '0' }}
+          SCALE: '1.5'          # render the scene at 1920x1080 natively, not upscaled
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
@@ -136,12 +137,12 @@ jobs:
             fi
             python3 gen.py $((DUR + 300)) | ffmpeg -hide_banner -loglevel warning -stats \
               -re -stream_loop -1 -i "${BGIN}" \
-              -f rawvideo -pix_fmt rgba -s 1280x720 -r 1 -i pipe:0 \
+              -f rawvideo -pix_fmt rgba -s 1920x1080 -r 1 -i pipe:0 \
               -re -stream_loop -1 -i "${AUDIO:-audio/recitation.mp3}" \
-              -filter_complex "[0:v]fps=10,format=rgba[bg];[1:v]fps=10[ov];[bg][ov]overlay=0:0:format=auto:shortest=0,format=yuv420p[v];[2:a]volume=0.6,aresample=48000,apad[a]" \
-              -map "[v]" -map "[a]" -r 10 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 20 \
-              -b:v 1500k -maxrate 1800k -bufsize 3000k \
-              -c:a aac -b:a 128k -ar 48000 \
+              -filter_complex "[0:v]fps=30,scale=1920:1080:flags=lanczos,format=rgba[bg];[1:v]fps=1[ov];[bg][ov]overlay=0:0:format=auto:shortest=0,format=yuv420p[v];[2:a]volume=0.6,aresample=48000,aformat=channel_layouts=stereo,apad[a]" \
+              -map "[v]" -map "[a]" -r 30 -c:v libx264 -preset veryfast -profile:v high -level 4.1 -pix_fmt yuv420p -g 60 -keyint_min 30 -sc_threshold 0 \
+              -b:v 6000k -maxrate 6600k -bufsize 12000k \
+              -c:a aac -b:a 128k -ar 48000 -ac 2 \
               -t "$DUR" -f flv "rtmp://a.rtmp.youtube.com/live2/$YT_KEY" || true
             ELAPSED=$(( $(date +%s) - START ))
             if [ "$ELAPSED" -ge $((DUR - 15)) ]; then
