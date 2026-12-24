@@ -659,6 +659,127 @@ def _fch(kind, size):
 
 CHANNEL_HANDLE = os.environ.get("CHANNEL_HANDLE", "@YallaZaker1")
 
+# ---- top strip: who is taking part in the live chat -------------------------
+# The encoder runs on a fresh runner with no browser, so it reads the public
+# live chat the same way a viewer does: the page's own continuation, then the
+# youtubei live_chat endpoint. Polled every couple of minutes, never per frame.
+VIDEO_ID = os.environ.get("VIDEO_ID", "ITNm4Z1yQ4A")
+CHAT_POLL_SECS = int(os.environ.get("CHAT_POLL_SECS", "150"))
+_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+       "(KHTML, like Gecko) Chrome/120.0 Safari/537.36")
+_CHAT = {"rank": [], "at": 0.0}
+_CHAT_LOCK = threading.Lock()
+
+def clean_name(raw):
+    """Names only, never handles: drop @, trailing digits and separators."""
+    if not raw:
+        return ""
+    t = raw.strip().lstrip("@")
+    t = _re.sub(r"[\d_\-\.]+\s*$", "", t).strip()
+    if not t or t.isdigit():
+        return ""
+    return t[:22]
+
+def _chat_get(url, data=None):
+    import urllib.request
+    h = {"User-Agent": _UA, "Accept-Language": "ar,en;q=0.8"}
+    if data is not None:
+        h["Content-Type"] = "application/json"
+    return urllib.request.urlopen(urllib.request.Request(url, data=data, headers=h), timeout=20).read().decode("utf-8", "replace")
+
+def _chat_walk(node, out):
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if k == "liveChatTextMessageRenderer":
+                try:
+                    nm = v["authorName"]["simpleText"]
+                    mid = v.get("id", "")
+                    out.append((mid, nm))
+                except Exception:
+                    pass
+            _chat_walk(v, out)
+    elif isinstance(node, list):
+        for v in node:
+            _chat_walk(v, out)
+
+def _chat_poll():
+    counts = {}
+    seen = set()
+    cont = None
+    key = None
+    while True:
+        try:
+            if cont is None:
+                html = _chat_get("https://www.youtube.com/live_chat?is_popout=1&v=" + VIDEO_ID)
+                m = _re.search(r'window\["ytInitialData"\]\s*=\s*(\{.*?\});</script>', html, _re.S)
+                k = _re.search(r'"INNERTUBE_API_KEY":"([^"]+)"', html)
+                if not m or not k:
+                    raise ValueError("no chat bootstrap")
+                key = k.group(1)
+                c = _re.search(r'"continuation":"([^"]{20,})"', m.group(1))
+                if not c:
+                    raise ValueError("no continuation")
+                cont = c.group(1)
+            body = json.dumps({"context": {"client": {"clientName": "WEB", "clientVersion": "2.20240101.00.00", "hl": "ar", "gl": "EG"}}, "continuation": cont}).encode()
+            d = json.loads(_chat_get("https://www.youtube.com/youtubei/v1/live_chat/get_live_chat?key=" + key, body))
+            msgs = []
+            _chat_walk(d, msgs)
+            for mid, nm in msgs:
+                if mid and mid in seen:
+                    continue
+                if mid:
+                    seen.add(mid)
+                nm2 = clean_name(nm)
+                if nm2:
+                    counts[nm2] = counts.get(nm2, 0) + 1
+            top = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:5]
+            with _CHAT_LOCK:
+                _CHAT["rank"] = top
+                _CHAT["at"] = time.time()
+            s2 = json.dumps(d, ensure_ascii=False)
+            c2 = _re.search(r'"continuation":"([^"]{20,})"', s2)
+            if c2:
+                cont = c2.group(1)
+            else:
+                cont = None
+        except Exception:
+            cont = None
+        time.sleep(CHAT_POLL_SECS)
+
+def draw_chat_strip(canvas):
+    with _CHAT_LOCK:
+        rank = list(_CHAT["rank"])
+    if not rank:
+        return                      # empty or unreadable: no box at all
+    h = int(round(58 * S))
+    x0 = int(round(24 * S))
+    w = W - 2 * x0
+    y0 = int(round(14 * S))
+    d = ImageDraw.Draw(canvas)
+    d.rounded_rectangle([x0, y0, x0 + w, y0 + h], radius=int(round(12 * S)),
+                        fill=(250, 244, 233, 226), outline=(198, 160, 96, 210),
+                        width=max(1, int(round(2 * S))))
+    n = len(rank)
+    cw = w / float(n)
+    f_rank = _fch("bold", int(round(19 * S)))
+    f_num = _fch("reg", int(round(16 * S)))
+    for i, (name, cnt) in enumerate(rank):
+        right = x0 + w - int(round(i * cw)) - int(round(14 * S))
+        badge = text_layer(ar(i + 1), f_rank, (146, 104, 34, 255), direction="ltr")
+        arabic = any("\u0600" <= ch <= "\u06ff" for ch in name)
+        nm = text_layer(name, (f_rank if arabic else _fch("latin", int(round(18 * S)))),
+                        (62, 48, 30, 255), direction=("rtl" if arabic else "ltr"))
+        cn = text_layer(ar(cnt), f_num, (120, 86, 40, 255), direction="ltr")
+        cy = y0 + h // 2
+        if badge is not None:
+            canvas.alpha_composite(badge, (right - badge.width, cy - badge.height // 2))
+            right -= badge.width + int(round(6 * S))
+        if nm is not None:
+            canvas.alpha_composite(nm, (right - nm.width, cy - nm.height // 2))
+            right -= nm.width + int(round(6 * S))
+        if cn is not None:
+            canvas.alpha_composite(cn, (right - cn.width, cy - cn.height // 2))
+
 def draw_channel_card(canvas):
     """Bottom-left corner: the channel itself, not the site's honour list.
     Cream and gold, small, part of the scene."""
@@ -699,11 +820,16 @@ def build(now):
         if lay is not None:
             fr.alpha_composite(lay, (W - int(round(24*S)) - lay.width, H - int(round(26*S)) - lay.height))
     draw_channel_card(fr)
+    draw_chat_strip(fr)
     return fr
 
 def main():
     try:
         threading.Thread(target=_poller, daemon=True).start()
+    except Exception:
+        pass
+    try:
+        threading.Thread(target=_chat_poll, daemon=True).start()
     except Exception:
         pass
     out = sys.stdout.buffer

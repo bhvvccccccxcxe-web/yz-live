@@ -106,7 +106,8 @@ jobs:
         env:
           YT_KEY: ${{ secrets.YT_KEY }}
           TRIBUTE_BLOCK_SECS: ${{ inputs.card_hold || '0' }}
-          SCALE: '1.5'          # render the scene at 1920x1080 natively, not upscaled
+          SCALE: '1.5'
+          VIDEO_ID: ITNm4Z1yQ4A   # the live whose chat the top strip ranks          # render the scene at 1920x1080 natively, not upscaled
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
