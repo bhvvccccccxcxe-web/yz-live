@@ -806,6 +806,29 @@ def draw_chat_strip(canvas):
         if cn is not None:
             canvas.alpha_composite(cn, (right - cn.width, cy - cn.height // 2))
 
+_BREAK_NAME = None
+
+def break_name_layer():
+    """«يلا نذاكر» is burned into the study footage only; the break footage has
+    no name at all. During breaks, draw the same line in the same face and the
+    same place. Geometry measured from loop1080.mp4 at 1920x1080: the ink box
+    runs x 51..363, y 881..960, and the study blocks are left untouched."""
+    global _BREAK_NAME
+    if _BREAK_NAME is None:
+        lay = text_layer("يلا نذاكر", _fch("bold", int(round(90 * S))), (248, 241, 229, 255), direction="rtl")
+        if lay is not None:
+            lay = lay.resize((int(round(313 / 1920.0 * W)), int(round(80 / 1080.0 * H))), Image.LANCZOS)
+            off = max(2, int(round(3 * S)))
+            sh = Image.new("RGBA", lay.size, (0, 0, 0, 0))
+            sh.putalpha(lay.getchannel("A").point(lambda v: int(v * 0.5)))
+            sh = sh.filter(ImageFilter.GaussianBlur(off))
+            plate = Image.new("RGBA", (lay.width + off * 2, lay.height + off * 2), (0, 0, 0, 0))
+            plate.alpha_composite(sh, (off, off))
+            plate.alpha_composite(lay, (0, 0))
+            lay = plate
+        _BREAK_NAME = lay
+    return _BREAK_NAME
+
 def draw_channel_card(canvas):
     """Bottom-left corner: the channel itself, not the site's honour list.
     Cream and gold, small, part of the scene."""
@@ -848,6 +871,10 @@ def build(now):
         lay = text_layer(CREDIT, f_credit, (247,238,226,120), direction="rtl")
         if lay is not None:
             fr.alpha_composite(lay, (W - int(round(24*S)) - lay.width, H - int(round(26*S)) - lay.height))
+    if not study:
+        _bn = break_name_layer()
+        if _bn is not None:
+            fr.alpha_composite(_bn, (int(round(51 / 1920.0 * W)), int(round(881 / 1080.0 * H))))
     lay = text_layer("ذاكر معانا", _fch("reg", int(round(22 * S))), (232, 167, 90, 255), direction="rtl")
     if lay is not None:
         fr.alpha_composite(lay, (int(round(46 * S)), int(round(658 * S))))
