@@ -101,15 +101,24 @@ jobs:
           for attempt in 1 2 3; do
             START=$(date +%s)
             # A cycle file must start where the wall clock says we are, or the
-            # picture and the timer disagree. Recomputed on every attempt.
-            SS=""
+            # picture and the timer disagree. Seek does not work here: ffmpeg
+            # rewinds to the seek point on every loop, so the background would
+            # become a short tail loop. Rotate the file once instead, then loop
+            # it from 0 - every cycle is then exactly 3600s.
+            BGIN="$BG"
             if [ "$BG" = "cycle.mp4" ]; then
               PHASE=$(python3 -c "import importlib.util;spec=importlib.util.spec_from_file_location('g','gen.py');g=importlib.util.module_from_spec(spec);spec.loader.exec_module(g);print(g.phase_seconds())")
-              SS="-ss ${PHASE}"
               echo "cycle phase ${PHASE}s"
+              if [ "$PHASE" != "0" ]; then
+                if bash scripts/rotate_cycle.sh cycle.mp4 "$PHASE" cycle_phase.mp4; then
+                  BGIN=cycle_phase.mp4
+                else
+                  echo "rotation failed, streaming the cycle from its start"
+                fi
+              fi
             fi
             python3 gen.py $((DUR + 300)) | ffmpeg -hide_banner -loglevel warning -stats \
-              ${SS} -re -stream_loop -1 -i "${BG}" \
+              -re -stream_loop -1 -i "${BGIN}" \
               -f rawvideo -pix_fmt rgba -s 1280x720 -r 1 -i pipe:0 \
               -re -stream_loop -1 -i audio/cycle.mp3 \
               -filter_complex "[0:v]fps=10,format=rgba[bg];[1:v]fps=10[ov];[bg][ov]overlay=0:0:format=auto:shortest=0,format=yuv420p[v];[2:a]volume=0.14,aresample=48000,apad[a]" \
