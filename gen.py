@@ -16,6 +16,7 @@ f_label = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 34)
 f_cycle = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 26)
 f_clock = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 14)
 f_credit = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 20)
+f_tribute_line = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 36)
 
 STUDY = 50*60
 BREAK = 10*60
@@ -509,7 +510,74 @@ def draw_tribute(canvas, x, y, w):
         cy += 24
         _draw_rows(canvas, live, x, cy, w, pad, 23, f_board_name_sm, f_board_name_sm1, f_board_min_sm, accent_first=False, unit="")
 
+
+# --- the tribute screen -----------------------------------------------------
+# The card is portrait and the frame is not, so it is fitted by height and
+# never cropped: every name on it has to survive. It shows for a few seconds at
+# the head of every run and again around the halfway mark, then the normal
+# scene comes back. Because it is driven by the run's own clock it repeats in
+# any later run without anyone touching it.
+TRIBUTE_CARD = os.environ.get("TRIBUTE_CARD", "scene/tribute-card.png")
+CARD_HEAD_SECS = 20
+CARD_HALF_SECS = 20
+RUN_T0 = time.time()
+RUN_SECS = int(sys.argv[1]) if len(sys.argv) > 1 and str(sys.argv[1]).isdigit() else 0
+_card_state = {}
+
+def _card_image():
+    if "im" not in _card_state:
+        try:
+            _card_state["im"] = Image.open(TRIBUTE_CARD).convert("RGB")
+        except Exception:
+            _card_state["im"] = None
+    return _card_state["im"]
+
+def tribute_due():
+    el = time.time() - RUN_T0
+    if el < CARD_HEAD_SECS:
+        return True
+    if RUN_SECS > 1200 and abs(el - RUN_SECS / 2.0) < CARD_HALF_SECS:
+        return True
+    return False
+
+def _warm_bg():
+    if "bg" not in _card_state:
+        bg = Image.new("RGB", (W, H))
+        d = ImageDraw.Draw(bg)
+        top, bot = (251, 245, 234), (234, 223, 202)
+        for y in range(H):
+            t = y / float(H - 1)
+            d.line([(0, y), (W, y)], fill=tuple(int(round(a + (b - a) * t)) for a, b in zip(top, bot)))
+        _card_state["bg"] = bg
+    return _card_state["bg"]
+
+def tribute_frame():
+    """The card at the full height of the frame - as large as a portrait card can
+    be here without cropping a name off - with one calm line beside it on the
+    warm ground. Under the card there is no room at that size, so the line sits
+    to its left, right-aligned against it."""
+    card = _card_image()
+    if card is None:
+        return None
+    fr = _warm_bg().convert("RGBA")
+    ch = H
+    cw = max(1, int(round(card.width * ch / float(card.height))))
+    cx = W - cw - 135
+    fr.paste(card.resize((cw, ch), Image.LANCZOS), (cx, 0))
+    try:
+        lay = text_layer("شكرًا لكل من ذاكر معنا", f_tribute_line, (138, 106, 60, 255), direction="rtl")
+        if lay is not None:
+            x = max(24, cx - 40 - lay.width)
+            fr.alpha_composite(lay, (x, (H - lay.height) // 2))
+    except Exception:
+        pass
+    return fr
+
 def build(now):
+    if tribute_due():
+        tf = tribute_frame()
+        if tf is not None:
+            return tf
     st, rem, rnd = state_for(now)
     study = st == "study"
     fr = (RING_STUDY if study else RING_BREAK).copy()
