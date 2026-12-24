@@ -6,7 +6,10 @@ def ar(n): return "".join(AR[int(c)] for c in str(n))
 def pad2(n): return ("0"+str(n)) if n < 10 else str(n)
 
 W, H = 1280, 720
-FD = "/usr/share/fonts/truetype/noto/"
+HERE = os.path.dirname(os.path.abspath(__file__))
+FD = os.path.join(HERE, "fonts") + "/"
+if not os.path.exists(FD + "NotoKufiArabic-Bold.ttf"):
+    FD = "/usr/share/fonts/truetype/noto/"
 f_time  = ImageFont.truetype(FD+"NotoKufiArabic-Bold.ttf", 89)
 f_label = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 22)
 f_cycle = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 11)
