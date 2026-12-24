@@ -875,7 +875,7 @@ def build(now):
         _bn = break_name_layer()
         if _bn is not None:
             fr.alpha_composite(_bn, (int(round(51 / 1920.0 * W)), int(round(881 / 1080.0 * H))))
-    lay = text_layer("ذاكر معانا", _fch("reg", int(round(22 * S))), (232, 167, 90, 255), direction="rtl")
+    lay = text_layer(" ", _fch("reg", int(round(22 * S))), (232, 167, 90, 255), direction="rtl")
     if lay is not None:
         fr.alpha_composite(lay, (int(round(46 * S)), int(round(658 * S))))
     draw_channel_card(fr)
@@ -902,7 +902,67 @@ def main():
             out.write(data); out.flush()
             nxt += 1.0
         if duration and time.time() - start >= duration: break
-        time.sleep(max(0.0, min(0.25, nxt - time.time())))
+        time.sleep(max(0.0, min(0.25, nxt - time.time())))def draw_chat_strip(canvas):
+    """Top strip: the day's most active chatters. Off by default until the
+    layout holds for long and Arabic handles: every cell is measured and the
+    name is cut to the room it has, so nothing can run into the next cell or
+    under the subscribe card."""
+    if os.environ.get("CHAT_STRIP", "0") != "1":
+        return                      # layout not finished: keep it off the picture
+    with _CHAT_LOCK:
+        rank = list(_CHAT["rank"])
+    if not rank:
+        return                      # empty or unreadable: no box at all
+    h = int(round(58 * S))
+    x0 = int(round(24 * S))
+    w = W - 2 * x0 - int(round(302 * S))
+    y0 = int(round(14 * S))
+    if w <= int(round(140 * S)):
+        return
+    d = ImageDraw.Draw(canvas)
+    d.rounded_rectangle([x0, y0, x0 + w, y0 + h], radius=int(round(12 * S)),
+                        fill=(250, 244, 233, 226), outline=(198, 160, 96, 210),
+                        width=max(1, int(round(2 * S))))
+    f_rank = _fch("bold", int(round(19 * S)))
+    f_num = _fch("reg", int(round(16 * S)))
+    pad = int(round(14 * S))
+    gap = int(round(6 * S))
+    cell_min = int(round(104 * S))
+    n_show = max(1, min(len(rank), int(w) // cell_min))
+    cw = w / float(n_show)
+    cy = y0 + h // 2
+    for i, (name, cnt) in enumerate(rank[:n_show]):
+        cell_r = x0 + w - int(round(i * cw)) - pad
+        cell_l = x0 + w - int(round((i + 1) * cw)) + gap
+        badge = text_layer(ar(i + 1), f_rank, (146, 104, 34, 255), direction="ltr")
+        arabic = any("\u0600" <= ch <= "\u06ff" for ch in name)
+        font = f_rank if arabic else _fch("latin", int(round(18 * S)))
+        direction = "rtl" if arabic else "ltr"
+        cn = text_layer(ar(cnt), f_num, (120, 86, 40, 255), direction="ltr")
+        room = cell_r - cell_l
+        if badge is not None:
+            room -= badge.width + gap
+        if cn is not None:
+            room -= cn.width + gap
+        nm = None
+        txt = name
+        while txt:
+            cand = text_layer(txt, font, (62, 48, 30, 255), direction=direction)
+            if cand is not None and cand.width <= room:
+                nm = cand
+                break
+            txt = txt[:-1]
+        if nm is None:
+            nm = text_layer("\u2026", font, (62, 48, 30, 255), direction=direction)
+        right = cell_r
+        if badge is not None:
+            canvas.alpha_composite(badge, (right - badge.width, cy - badge.height // 2))
+            right -= badge.width + gap
+        if nm is not None:
+            canvas.alpha_composite(nm, (right - nm.width, cy - nm.height // 2))
+            right -= nm.width + gap
+        if cn is not None:
+            canvas.alpha_composite(cn, (right - cn.width, cy - cn.height // 2))
 
 if __name__ == "__main__":
     main()
