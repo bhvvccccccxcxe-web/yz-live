@@ -12,8 +12,8 @@ on:
         description: 'wait for the next slot (true/false)'
         default: 'false'
       audio:
-        description: 'recitation (Adel Al-Kalbani) or ambience (our own bed)'
-        default: 'recitation'
+        description: 'ambience (our own rain bed) or recitation'
+        default: 'ambience'
 jobs:
   stream:
     runs-on: ubuntu-latest
@@ -33,16 +33,16 @@ jobs:
       # never eat into the scheduled start time.
       - name: Assets
         env:
-          AUDIO_CHOICE: ${{ inputs.audio || 'recitation' }}
+          AUDIO_CHOICE: ${{ inputs.audio || 'ambience' }}
         run: |
           set -euo pipefail
           mkdir -p audio
           # Audio source is chosen per dispatch. recitation = Adel Al-Kalbani
           # from mp3quran's credited files; ambience = our own synthesised bed,
           # which stays in the repo as the one-command fallback.
-          if [ "${AUDIO_CHOICE}" = "ambience" ]; then
-            [ -s audio/ambience.flac ] || bash scripts/build_ambience.sh audio/ambience.flac
-            echo "AUDIO=audio/ambience.flac" >> "$GITHUB_ENV"
+          if [ "${AUDIO_CHOICE}" != "recitation" ]; then
+            [ -s audio/rain.flac ] || bash scripts/build_rain.sh audio/rain.flac
+            echo "AUDIO=audio/rain.flac" >> "$GITHUB_ENV"
           else
             [ -s audio/recitation.mp3 ] || bash scripts/build_recitation.sh audio/recitation.mp3
             echo "AUDIO=audio/recitation.mp3" >> "$GITHUB_ENV"
