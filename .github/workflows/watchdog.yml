@@ -1,0 +1,85 @@
+name: watchdog
+
+# Keeps the broadcast up when the six-hourly scheduled fire does not happen.
+# GitHub's schedule is best effort: it can be delayed, and it can be skipped.
+# This runs every ten minutes, and if no run of the 'live' workflow is queued
+# or in progress, it dispatches one with the same settings, so the stream comes
+# back on the same broadcast and the same URL without anyone touching anything.
+#
+# It stays out of the way of the deliberate break: every six hours a run ends
+# seven minutes before the next scheduled fire (about twelve minutes before the
+# boundary), and the next run takes over at five minutes before the boundary.
+# During that window the watchdog does nothing, otherwise it would kill the
+# break it is meant to protect.
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+    inputs:
+      test_dispatch:
+        description: 'prove the token can dispatch: dispatch this watchdog once'
+        default: 'false'
+      force_dispatch:
+        description: 'dispatch a live run even inside the planned break window'
+        default: 'false'
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: watchdog
+  cancel-in-progress: false
+
+jobs:
+  ensure-live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ensure a live run exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TEST_DISPATCH: ${{ inputs.test_dispatch }}
+          FORCE_DISPATCH: ${{ inputs.force_dispatch }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+
+          if [ "${TEST_DISPATCH:-false}" = "true" ]; then
+            echo "test mode: dispatching this watchdog workflow"
+            gh api -X POST "repos/$repo/actions/workflows/watchdog.yml/dispatches" -f ref=main
+            echo "test dispatch sent"
+            exit 0
+          fi
+
+          # Cairo is UTC+2 all year (no DST).
+          h=$(TZ=Africa/Cairo date +%-H)
+          m=$(TZ=Africa/Cairo date +%-M)
+          mins=$(( h * 60 + m ))
+          rem=$(( (360 - mins % 360) % 360 ))
+          echo "cairo $(printf '%02d:%02d' "$h" "$m"), minutes to the next six-hour boundary: $rem"
+
+          active=$(gh api "repos/$repo/actions/workflows/live.yml/runs?per_page=20" \
+            --jq '[.workflow_runs[] | select(.status == "in_progress" or .status == "queued")] | length')
+          echo "live runs queued or in progress: $active"
+          if [ "$active" -gt 0 ]; then
+            gh api "repos/$repo/actions/workflows/live.yml/runs?per_page=20" \
+              --jq '.workflow_runs[] | select(.status == "in_progress" or .status == "queued") | "  \(.id) \(.status) \(.created_at)"'
+            echo "nothing to do"
+            exit 0
+          fi
+
+          if [ "${FORCE_DISPATCH:-false}" != "true" ] && [ "$rem" -le 12 ] && [ "$rem" -ge 2 ]; then
+            echo "planned break window (${rem} min to the boundary), leaving it alone"
+            exit 0
+          fi
+
+          echo "no live run: dispatching one"
+          gh api -X POST "repos/$repo/actions/workflows/live.yml/dispatches" \
+            -f ref=main \
+            -f 'inputs[duration]=21180' \
+            -f 'inputs[wait_for_slot]=false' \
+            -f 'inputs[audio]=recitation' \
+            -f 'inputs[card_hold]=0'
+          echo "dispatched"
