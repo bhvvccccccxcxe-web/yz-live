@@ -12,8 +12,8 @@ if not os.path.exists(FD + "NotoKufiArabic-Bold.ttf"):
     FD = "/usr/share/fonts/truetype/noto/"
 
 f_time  = ImageFont.truetype(FD+"NotoKufiArabic-Bold.ttf", 66)
-f_label = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 22)
-f_cycle = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 12)
+f_label = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 34)
+f_cycle = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 26)
 f_clock = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 14)
 
 STUDY = 50*60
