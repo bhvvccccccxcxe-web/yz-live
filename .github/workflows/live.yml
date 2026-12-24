@@ -15,8 +15,8 @@ on:
         description: 'wait for the next slot (true/false)'
         default: 'false'
       audio:
-        description: 'ambience (our own calm bed) or recitation'
-        default: 'ambience'
+        description: 'recitation (القلاجي, the clean source) or ambience (our own calm bed)'
+        default: 'recitation'
       card_hold:
         description: 'seconds of tribute card at the head of the run; 0 = no tribute'
         default: '0'
@@ -39,7 +39,7 @@ jobs:
       # never eat into the scheduled start time.
       - name: Assets
         env:
-          AUDIO_CHOICE: ${{ inputs.audio || 'ambience' }}
+          AUDIO_CHOICE: ${{ inputs.audio || 'recitation' }}
         run: |
           set -euo pipefail
           mkdir -p audio
