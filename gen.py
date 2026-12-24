@@ -466,7 +466,7 @@ def _draw_rows(canvas, rows, x, y, w, pad, row_h, f_name, f_name1, f_min, accent
 def draw_tribute(canvas, x, y, w):
     """One quiet panel, two sections: top studiers, then top watchers."""
     today = _today()
-    study = (TRIBUTE.get("study") or [])[:5]
+    study = [r for r in (TRIBUTE.get("study") or []) if not _excluded(r[0])][:5]
     live = (TRIBUTE.get("live") or [])[:2]
     # A list from another day is dropped only when the source never said when it
     # was generated. With a generation time we keep showing it: the panel must
@@ -521,6 +521,16 @@ TRIBUTE_CARD = os.environ.get("TRIBUTE_CARD", "scene/tribute-1.png")
 TRIBUTE_GLOB = os.environ.get("TRIBUTE_GLOB", "scene/tribute-*.png")
 CARD_PAGE_SECS = int(os.environ.get("TRIBUTE_PAGE_SECS", "60"))
 CARD_BLOCK_SECS = int(os.environ.get("TRIBUTE_BLOCK_SECS", "0"))   # 0 = tribute off
+# The admins do not go on the public board. Their names are dropped and the list
+# pulls the next students up to keep the same number of rows.
+TRIBUTE_EXCLUDE = [n for n in os.environ.get("TRIBUTE_EXCLUDE", "اسامة احمد,احمد محمود").split(",") if n.strip()]
+
+def _squash(v):
+    return " ".join(str(v).split())
+
+def _excluded(name):
+    n = _squash(name)
+    return any(n == _squash(e) for e in TRIBUTE_EXCLUDE)
 CARD_HEAD_SECS = int(os.environ.get("TRIBUTE_HEAD", "300"))
 CARD_HALF_SECS = 20
 RUN_T0 = time.time()
