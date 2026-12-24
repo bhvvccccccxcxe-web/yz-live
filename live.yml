@@ -112,11 +112,11 @@ jobs:
             fi
             python3 gen.py $((DUR + 300)) | ffmpeg -hide_banner -loglevel warning -stats \
               -re -stream_loop -1 -i "${BGIN}" \
-              -f rawvideo -pix_fmt rgba -s 1080x1920 -r 1 -i pipe:0 \
+              -f rawvideo -pix_fmt rgba -s 1280x720 -r 1 -i pipe:0 \
               -re -stream_loop -1 -i "${AUDIO:-audio/recitation.mp3}" \
-              -filter_complex "[0:v]fps=10,scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,format=rgba[bg];[1:v]fps=10[ov];[bg][ov]overlay=0:0:format=auto:shortest=0,format=yuv420p[v];[2:a]volume=0.6,aresample=48000,apad[a]" \
+              -filter_complex "[0:v]fps=10,format=rgba[bg];[1:v]fps=10[ov];[bg][ov]overlay=0:0:format=auto:shortest=0,format=yuv420p[v];[2:a]volume=0.6,aresample=48000,apad[a]" \
               -map "[v]" -map "[a]" -r 10 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 20 \
-              -b:v 2600k -maxrate 3000k -bufsize 5000k \
+              -b:v 1500k -maxrate 1800k -bufsize 3000k \
               -c:a aac -b:a 128k -ar 48000 \
               -t "$DUR" -f flv "rtmp://a.rtmp.youtube.com/live2/$YT_KEY" || true
             ELAPSED=$(( $(date +%s) - START ))
