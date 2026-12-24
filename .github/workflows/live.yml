@@ -1,0 +1,75 @@
+name: live
+on:
+  schedule:
+    - cron: '25 7,12,17,22 * * *'
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: 'seconds to stream'
+        default: '18090'
+      wait_for_slot:
+        description: 'wait for the next slot (true/false)'
+        default: 'false'
+jobs:
+  stream:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      TZ: Africa/Cairo
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Wait for slot
+        run: |
+          echo "trigger=${{ github.event_name }} now=$(date -Is)"
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.wait_for_slot }}" = "true" ]; then
+            D=$(python3 scripts/slot.py)
+            echo "slot wait ${D}s"
+            sleep "$D"
+          fi
+          echo "starting at $(date -Is)"
+
+      - name: Dependencies
+        run: |
+          command -v ffmpeg >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
+          python3 -c "import PIL" 2>/dev/null || pip install --quiet pillow
+          ffmpeg -version | head -1
+
+      - name: Cache recitation
+        uses: actions/cache@v4
+        with:
+          path: audio
+          key: minshawi-002-003-v1
+
+      - name: Assets
+        run: |
+          mkdir -p audio
+          for f in 002 003; do
+            if [ ! -s "audio/$f.mp3" ]; then
+              curl -fsSL --retry 5 --retry-delay 3 --max-time 900 -o "audio/$f.mp3" "https://cdn.mp3quran.net/audio/muhammad-minshawi/r1/$f.mp3"
+            fi
+          done
+          ls -l audio
+          printf "file '%s/audio/002.mp3'\nfile '%s/audio/003.mp3'\n" "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE" > audio_list.txt
+          cat audio_list.txt
+
+      - name: Stream
+        env:
+          YT_KEY: ${{ secrets.YT_KEY }}
+        run: |
+          DUR="${{ inputs.duration }}"
+          [ -n "$DUR" ] || DUR=18090
+          echo "streaming for ${DUR}s"
+          for attempt in 1 2 3; do
+            python3 gen.py $((DUR + 300)) | ffmpeg -hide_banner -loglevel warning -stats \
+              -f rawvideo -pix_fmt rgb24 -s 1280x720 -r 1 -i pipe:0 \
+              -re -stream_loop -1 -f concat -safe 0 -i audio_list.txt \
+              -filter_complex "[0:v]fps=10,format=yuv420p[v];[1:a]volume=0.14,aresample=48000,apad[a]" \
+              -map "[v]" -map "[a]" -r 10 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 20 \
+              -b:v 1500k -maxrate 1800k -bufsize 3000k \
+              -c:a aac -b:a 128k -ar 48000 \
+              -t "$DUR" -f flv "rtmp://a.rtmp.youtube.com/live2/$YT_KEY" && break
+            echo "ffmpeg attempt $attempt ended, retrying"
+            sleep 5
+          done
+          echo "stream step done at $(date -Is)"
