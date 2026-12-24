@@ -70,6 +70,7 @@ jobs:
           python3 -c "import importlib.util;spec=importlib.util.spec_from_file_location('g','gen.py');g=importlib.util.module_from_spec(spec);spec.loader.exec_module(g);n=g.now_local();print('encoder clock',n.strftime('%H:%M:%S'),'state',g.state_for(n))"
           echo "streaming for ${DUR}s"
           for attempt in 1 2 3; do
+            START=$(date +%s)
             python3 gen.py $((DUR + 300)) | ffmpeg -hide_banner -loglevel warning -stats \
               -re -stream_loop -1 -i loop.mp4 \
               -f rawvideo -pix_fmt rgba -s 1280x720 -r 1 -i pipe:0 \
@@ -78,8 +79,13 @@ jobs:
               -map "[v]" -map "[a]" -r 10 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 20 \
               -b:v 1500k -maxrate 1800k -bufsize 3000k \
               -c:a aac -b:a 128k -ar 48000 \
-              -t "$DUR" -f flv "rtmp://a.rtmp.youtube.com/live2/$YT_KEY" && break
-            echo "ffmpeg attempt $attempt ended, retrying"
+              -t "$DUR" -f flv "rtmp://a.rtmp.youtube.com/live2/$YT_KEY" || true
+            ELAPSED=$(( $(date +%s) - START ))
+            if [ "$ELAPSED" -ge $((DUR - 15)) ]; then
+              echo "streamed the full ${DUR}s, done"
+              break
+            fi
+            echo "ffmpeg ended early after ${ELAPSED}s, retrying"
             sleep 5
           done
           echo "stream step done at $(date -Is)"
