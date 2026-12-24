@@ -58,7 +58,7 @@ jobs:
           # instead of the study clip alone. Any failure falls back to loop.mp4, so a
           # missing or bad clip can never cost a slot.
           if [ -f scene/break-start.mp4 ] && [ -f scene/break-hold.png ] && [ -f scene/break-end.mp4 ]; then
-            if bash scripts/build_cycle.sh loop1080.mp4 scene/break-start.mp4 scene/break-hold.png scene/break-end.mp4 cycle.mp4; then
+            if bash scripts/build_cycle.sh loop1080.mp4 scene/break-start1080.mp4 scene/break-hold1080.png scene/break-end1080.mp4 cycle.mp4; then
               echo "BG=cycle.mp4" >> "$GITHUB_ENV"
             else
               echo "cycle build failed - streaming the study clip alone"
