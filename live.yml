@@ -11,6 +11,9 @@ on:
       wait_for_slot:
         description: 'wait for the next slot (true/false)'
         default: 'false'
+      audio:
+        description: 'recitation (Adel Al-Kalbani) or ambience (our own bed)'
+        default: 'recitation'
 jobs:
   stream:
     runs-on: ubuntu-latest
@@ -29,16 +32,22 @@ jobs:
       # Built BEFORE the slot wait so the download and the one-off audio build
       # never eat into the scheduled start time.
       - name: Assets
+        env:
+          AUDIO_CHOICE: ${{ inputs.audio || 'recitation' }}
         run: |
           set -euo pipefail
           mkdir -p audio
-          # Audio is synthesised on the runner by scripts/build_ambience.sh.
-          # Nothing is downloaded: no recitation, no library track, no third
-          # party audio of any kind can enter the stream.
-          if [ ! -s audio/ambience.flac ]; then
-            bash scripts/build_ambience.sh audio/ambience.flac
+          # Audio source is chosen per dispatch. recitation = Adel Al-Kalbani
+          # from mp3quran's credited files; ambience = our own synthesised bed,
+          # which stays in the repo as the one-command fallback.
+          if [ "${AUDIO_CHOICE}" = "ambience" ]; then
+            [ -s audio/ambience.flac ] || bash scripts/build_ambience.sh audio/ambience.flac
+            echo "AUDIO=audio/ambience.flac" >> "$GITHUB_ENV"
+          else
+            [ -s audio/recitation.mp3 ] || bash scripts/build_recitation.sh audio/recitation.mp3
+            echo "AUDIO=audio/recitation.mp3" >> "$GITHUB_ENV"
           fi
-          ffprobe -v error -show_entries format=duration -of csv=p=0 audio/ambience.flac
+          ls -la audio
           du -sh audio
           # Timer-following scene: when the break clips are on the branch, build one
           # 60-minute cycle (50 min study + 10 min break, frame exact) and loop that
@@ -104,8 +113,8 @@ jobs:
             python3 gen.py $((DUR + 300)) | ffmpeg -hide_banner -loglevel warning -stats \
               -re -stream_loop -1 -i "${BGIN}" \
               -f rawvideo -pix_fmt rgba -s 1280x720 -r 1 -i pipe:0 \
-              -re -stream_loop -1 -i audio/ambience.flac \
-              -filter_complex "[0:v]fps=10,format=rgba[bg];[1:v]fps=10[ov];[bg][ov]overlay=0:0:format=auto:shortest=0,format=yuv420p[v];[2:a]volume=0.6,aresample=48000,apad[a]" \
+              -re -stream_loop -1 -i "${AUDIO:-audio/recitation.mp3}" \
+              -filter_complex "[0:v]fps=10,format=rgba[bg];[1:v]fps=10[ov];[bg][ov]overlay=0:0:format=auto:shortest=0,split=2[c1][c2];[c2]scale=180:320:force_original_aspect_ratio=increase,crop=180:320,gblur=sigma=8,scale=720:1280:flags=bicubic,eq=brightness=-0.10[bgb];[c1]scale=720:405[fit];[bgb][fit]overlay=0:437,format=yuv420p[v];[2:a]volume=0.6,aresample=48000,apad[a]" \
               -map "[v]" -map "[a]" -r 10 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 20 \
               -b:v 1500k -maxrate 1800k -bufsize 3000k \
               -c:a aac -b:a 128k -ar 48000 \
