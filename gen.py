@@ -520,7 +520,7 @@ def draw_tribute(canvas, x, y, w):
 TRIBUTE_CARD = os.environ.get("TRIBUTE_CARD", "scene/tribute-1.png")
 TRIBUTE_GLOB = os.environ.get("TRIBUTE_GLOB", "scene/tribute-*.png")
 CARD_PAGE_SECS = int(os.environ.get("TRIBUTE_PAGE_SECS", "60"))
-CARD_BLOCK_SECS = int(os.environ.get("TRIBUTE_BLOCK_SECS", "300"))
+CARD_BLOCK_SECS = int(os.environ.get("TRIBUTE_BLOCK_SECS", "120"))
 CARD_HEAD_SECS = int(os.environ.get("TRIBUTE_HEAD", "300"))
 CARD_HALF_SECS = 20
 RUN_T0 = time.time()
@@ -557,20 +557,12 @@ def _page_image(path):
     return _card_state[key]
 
 def tribute_due():
-    """A tribute block at the head of the run and again around halfway. Inside a
-    block the page turns every CARD_PAGE_SECS, then the study scene comes back."""
-    el = time.time() - RUN_T0
-    if el < CARD_BLOCK_SECS:
-        return True
-    if RUN_SECS > 1800 and abs(el - RUN_SECS / 2.0) < CARD_BLOCK_SECS / 2.0:
-        return True
-    return False
+    """One short tribute block at the head of the run: the pages turn every
+    CARD_PAGE_SECS until the block is over, then the study scene runs the rest."""
+    return (time.time() - RUN_T0) < CARD_BLOCK_SECS
 
 def _block_offset():
-    el = time.time() - RUN_T0
-    if el < CARD_BLOCK_SECS:
-        return el
-    return el - (RUN_SECS / 2.0 - CARD_BLOCK_SECS / 2.0)
+    return time.time() - RUN_T0
 
 def _warm_bg():
     if "bg" not in _card_state:
