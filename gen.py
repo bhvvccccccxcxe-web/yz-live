@@ -32,6 +32,7 @@ TRIBUTE_PATHS = ["/tribute.json", "/api/tribute.json", "/data/tribute.json", "/t
 TRIBUTE_SIDE = {"study": ["/tribute-study.json", "/api/tribute-study.json"], "live": ["/tribute-live.json", "/api/tribute-live.json"]}
 TRIBUTE_CACHE = os.environ.get("TRIBUTE_CACHE", "/tmp/tribute_cache.json")
 TRIBUTE = {"study": [], "live": []}
+TRIBUTE_DAY = {"study": None, "live": None}
 TRIBUTE_EVERY = int(os.environ.get("TRIBUTE_EVERY", "180"))
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
 
@@ -52,6 +53,17 @@ def _save_cache():
             json.dump({k: [[a, b] for a, b in v] for k, v in TRIBUTE.items()}, f, ensure_ascii=False)
     except Exception:
         pass
+
+def _today():
+    return now_local().strftime("%Y-%m-%d")
+
+def _day_of(obj):
+    if isinstance(obj, dict):
+        for k in ("date", "day", "for_date", "range", "today"):
+            v = obj.get(k)
+            if isinstance(v, str) and len(v) >= 8:
+                return v[:10]
+    return None
 
 def _norm(items):
     out = []
@@ -217,6 +229,7 @@ def _fetch(kind):
         if isinstance(obj, dict):
             rows = _rows_from(obj.get(kind) if kind in obj else obj, kind)
             if rows:
+                TRIBUTE_DAY[kind] = _day_of(obj)
                 return rows[:5]
     for path in TRIBUTE_SIDE[kind]:
         obj = _json(STATIC_BASE + path)
@@ -242,7 +255,10 @@ def _fetch_engagement():
         d = json.loads(r.read().decode("utf-8", "replace"))
     raw = base64.b64decode(d.get("content", "")).decode("utf-8", "replace")
     obj = json.loads(raw)
-    return _rows_from(obj, "live")
+    rows = _rows_from(obj, "live")
+    if rows:
+        TRIBUTE_DAY["live"] = _day_of(obj)
+    return rows
 
 def _poller():
     while True:
@@ -391,8 +407,13 @@ def _draw_rows(canvas, rows, x, y, w, pad, row_h, f_name, f_name1, f_min, accent
 
 def draw_tribute(canvas, x, y, w):
     """One quiet panel, two sections: top studiers, then top watchers."""
+    today = _today()
     study = (TRIBUTE.get("study") or [])[:3]
     live = (TRIBUTE.get("live") or [])[:2]
+    if TRIBUTE_DAY.get("study") and TRIBUTE_DAY["study"] != today:
+        study = []          # a stale list is worse than no list
+    if TRIBUTE_DAY.get("live") and TRIBUTE_DAY["live"] != today:
+        live = []
     if not study and not live:
         return
     pad = 12
