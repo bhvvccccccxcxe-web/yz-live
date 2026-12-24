@@ -643,6 +643,44 @@ def draw_panel_card(canvas):
         _CARD_CACHE[key] = cached
     canvas.alpha_composite(cached, (x, y))
 
+_FCH = {}
+
+def _fch(kind, size):
+    key = (kind, size)
+    f = _FCH.get(key)
+    if f is None:
+        if kind == "latin":
+            f = ImageFont.truetype(LATIN_FD, size)
+        else:
+            name = "NotoKufiArabic-Bold.ttf" if kind == "bold" else "NotoKufiArabic-Regular.ttf"
+            f = ImageFont.truetype(FD + name, size)
+        _FCH[key] = f
+    return f
+
+CHANNEL_HANDLE = os.environ.get("CHANNEL_HANDLE", "@YallaZaker1")
+
+def draw_channel_card(canvas):
+    """Bottom-left corner: the channel itself, not the site's honour list.
+    Cream and gold, small, part of the scene."""
+    w = int(round(286 * S))
+    h = int(round(122 * S))
+    x = int(round(24 * S))
+    y = H - h - int(round(10 * S))
+    d = ImageDraw.Draw(canvas)
+    d.rounded_rectangle([x, y, x + w, y + h], radius=int(round(14 * S)),
+                        fill=(250, 244, 233, 236), outline=(198, 160, 96, 255),
+                        width=max(1, int(round(2 * S))))
+    lines = [
+        ("يلا نذاكر", _fch("bold", int(round(29 * S))), (146, 104, 34, 255), int(round(16 * S))),
+        ("اشترك في القناة", _fch("reg", int(round(20 * S))), (62, 48, 30, 255), int(round(60 * S))),
+        (CHANNEL_HANDLE, _fch("latin", int(round(18 * S))), (120, 86, 40, 255), int(round(90 * S))),
+    ]
+    for txt, font, color, dy in lines:
+        lay = text_layer(txt, font, color, direction=("ltr" if txt.startswith("@") else "rtl"))
+        if lay is None:
+            continue
+        canvas.alpha_composite(lay, (x + (w - lay.width) // 2, y + dy))
+
 def build(now):
     if tribute_due():
         tf = tribute_frame()
@@ -660,7 +698,7 @@ def build(now):
         lay = text_layer(CREDIT, f_credit, (247,238,226,120), direction="rtl")
         if lay is not None:
             fr.alpha_composite(lay, (W - int(round(24*S)) - lay.width, H - int(round(26*S)) - lay.height))
-    draw_panel_card(fr)
+    draw_channel_card(fr)
     return fr
 
 def main():
