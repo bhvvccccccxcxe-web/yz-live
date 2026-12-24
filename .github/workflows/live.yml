@@ -84,6 +84,7 @@ jobs:
       - name: Stream
         env:
           YT_KEY: ${{ secrets.YT_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
           DUR="${{ steps.slot.outputs.duration }}"

@@ -225,17 +225,42 @@ def _fetch(kind):
             return rows[:5]
     return None
 
+
+ENGAGEMENT_REPO = os.environ.get("ENGAGEMENT_REPO", "bhvvccccccxcxe-web/yz-live")
+ENGAGEMENT_PATH = os.environ.get("ENGAGEMENT_PATH", "tribute-engagement.json")
+GH_TOKEN = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or ""
+
+def _fetch_engagement():
+    """Top commenters, published into this repo by the agent that reads Studio."""
+    import base64
+    url = "https://api.github.com/repos/%s/contents/%s?ref=main" % (ENGAGEMENT_REPO, ENGAGEMENT_PATH)
+    hdrs = {"User-Agent": UA, "Accept": "application/vnd.github+json"}
+    if GH_TOKEN:
+        hdrs["Authorization"] = "Bearer " + GH_TOKEN
+    req = urllib.request.Request(url, headers=hdrs)
+    with urllib.request.urlopen(req, timeout=15) as r:
+        d = json.loads(r.read().decode("utf-8", "replace"))
+    raw = base64.b64decode(d.get("content", "")).decode("utf-8", "replace")
+    obj = json.loads(raw)
+    return _rows_from(obj, "live")
+
 def _poller():
     while True:
         changed = False
-        for kind in ("study", "live"):
-            try:
-                rows = _fetch(kind)
-                if rows:
-                    TRIBUTE[kind] = rows
-                    changed = True
-            except Exception:
-                pass
+        try:
+            rows = _fetch("study")
+            if rows:
+                TRIBUTE["study"] = rows
+                changed = True
+        except Exception:
+            pass
+        try:
+            rows = _fetch_engagement()
+            if rows:
+                TRIBUTE["live"] = rows
+                changed = True
+        except Exception:
+            pass
         if changed:
             _save_cache()
         time.sleep(max(60, TRIBUTE_EVERY))
