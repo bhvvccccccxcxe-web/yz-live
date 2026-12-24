@@ -30,6 +30,19 @@ def now_local():
     # epoch + fixed offset: the machine's own timezone can never move the clock
     return datetime.datetime.utcfromtimestamp(time.time() + CAIRO_OFFSET)
 
+def phase_seconds(now=None, cycle=3600):
+    """Seconds into the 60-minute study/break cycle, measured from the 10:00 anchor.
+
+    The cycle file is built to start at a study block, so seeking the background
+    video by this value puts the picture exactly where the timer overlay says it
+    should be. Both read the same wall clock, so they cannot drift apart.
+    """
+    now = now or now_local()
+    d = now.replace(hour=10, minute=0, second=0, microsecond=0)
+    if now < d:
+        d -= datetime.timedelta(days=1)
+    return int((now - d).total_seconds()) % cycle
+
 def state_for(now):
     d = now.replace(hour=10, minute=0, second=0, microsecond=0)
     if now < d: d -= datetime.timedelta(days=1)
