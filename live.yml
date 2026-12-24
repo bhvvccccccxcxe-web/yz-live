@@ -1,0 +1,128 @@
+name: live
+on:
+  schedule:
+    # 09:25 / 14:25 / 19:25 Cairo (UTC+2) - each job waits for its slot at 10:00 / 15:00 / 20:00
+    - cron: '25 7,12,17 * * *'
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: 'seconds to stream'
+        default: '600'
+      wait_for_slot:
+        description: 'wait for the next slot (true/false)'
+        default: 'false'
+jobs:
+  stream:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      TZ: Africa/Cairo
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencies
+        run: |
+          command -v ffmpeg >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
+          python3 -c "import PIL" 2>/dev/null || pip install --quiet pillow
+          ffmpeg -version | head -1
+
+      - name: Cache recitation
+        uses: actions/cache@v4
+        with:
+          path: audio
+          key: audio-rotation-v2
+
+      # Built BEFORE the slot wait so the download and the one-off audio build
+      # never eat into the scheduled start time.
+      - name: Assets
+        run: |
+          set -euo pipefail
+          mkdir -p audio
+          : > audio/raw_list.txt
+          while IFS='|' read -r name url surah; do
+            [ -n "$name" ] || continue
+            f="audio/${name}-${surah}.mp3"
+            if [ ! -s "$f" ]; then
+              echo "downloading $name $surah"
+              curl -fsSL --retry 5 --retry-delay 3 --max-time 900 -o "$f" "${url}${surah}.mp3"
+            fi
+            printf "file '%s/%s'\n" "$GITHUB_WORKSPACE" "$f" >> audio/raw_list.txt
+          done < audio_plan.txt
+          # One continuous rotation file: every reciter normalised to the same
+          # 44.1k stereo so the concat is seamless, then looped as a single input.
+          if [ ! -s audio/cycle.mp3 ]; then
+            ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i audio/raw_list.txt \
+              -ar 44100 -ac 2 -c:a libmp3lame -b:a 96k audio/cycle.mp3
+          fi
+          ffprobe -v error -show_entries format=duration -of csv=p=0 audio/cycle.mp3
+          du -sh audio
+          # Timer-following scene: when the break clips are on the branch, build one
+          # 60-minute cycle (50 min study + 10 min break, frame exact) and loop that
+          # instead of the study clip alone. Any failure falls back to loop.mp4, so a
+          # missing or bad clip can never cost a slot.
+          if [ -f scene/break-start.mp4 ] && [ -f scene/break-hold.png ] && [ -f scene/break-end.mp4 ]; then
+            if bash scripts/build_cycle.sh loop.mp4 scene/break-start.mp4 scene/break-hold.png scene/break-end.mp4 cycle.mp4; then
+              echo "BG=cycle.mp4" >> "$GITHUB_ENV"
+            else
+              echo "cycle build failed - streaming the study clip alone"
+            fi
+          else
+            echo "no break clips on the branch - streaming the study clip alone"
+          fi
+
+      - name: Wait for slot
+        id: slot
+        run: |
+          echo "trigger=${{ github.event_name }} runner date: $(date -Is)"
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.wait_for_slot }}" = "true" ]; then
+            OUT=$(python3 scripts/slot.py)
+            DELAY=$(echo "$OUT" | cut -d' ' -f1)
+            DUR=$(echo "$OUT" | cut -d' ' -f2)
+            echo "slot: waiting ${DELAY}s then streaming ${DUR}s"
+            sleep "$DELAY"
+          else
+            DUR="${{ inputs.duration }}"
+            [ -n "$DUR" ] || DUR=600
+          fi
+          echo "duration=${DUR}" >> "$GITHUB_OUTPUT"
+          echo "starting at $(date -Is)"
+
+      - name: Stream
+        env:
+          YT_KEY: ${{ secrets.YT_KEY }}
+        run: |
+          set -o pipefail
+          DUR="${{ steps.slot.outputs.duration }}"
+          [ -n "$DUR" ] || DUR=600
+          python3 -c "import importlib.util;spec=importlib.util.spec_from_file_location('g','gen.py');g=importlib.util.module_from_spec(spec);spec.loader.exec_module(g);n=g.now_local();print('encoder clock',n.strftime('%H:%M:%S'),'state',g.state_for(n))"
+          BG="${BG:-loop.mp4}"
+          echo "background input: ${BG}"
+          echo "streaming for ${DUR}s"
+          for attempt in 1 2 3; do
+            START=$(date +%s)
+            # A cycle file must start where the wall clock says we are, or the
+            # picture and the timer disagree. Recomputed on every attempt.
+            SS=""
+            if [ "$BG" = "cycle.mp4" ]; then
+              PHASE=$(python3 -c "import importlib.util;spec=importlib.util.spec_from_file_location('g','gen.py');g=importlib.util.module_from_spec(spec);spec.loader.exec_module(g);print(g.phase_seconds())")
+              SS="-ss ${PHASE}"
+              echo "cycle phase ${PHASE}s"
+            fi
+            python3 gen.py $((DUR + 300)) | ffmpeg -hide_banner -loglevel warning -stats \
+              ${SS} -re -stream_loop -1 -i "${BG}" \
+              -f rawvideo -pix_fmt rgba -s 1280x720 -r 1 -i pipe:0 \
+              -re -stream_loop -1 -i audio/cycle.mp3 \
+              -filter_complex "[0:v]fps=10,format=rgba[bg];[1:v]fps=10[ov];[bg][ov]overlay=0:0:format=auto:shortest=0,format=yuv420p[v];[2:a]volume=0.14,aresample=48000,apad[a]" \
+              -map "[v]" -map "[a]" -r 10 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 20 \
+              -b:v 1500k -maxrate 1800k -bufsize 3000k \
+              -c:a aac -b:a 128k -ar 48000 \
+              -t "$DUR" -f flv "rtmp://a.rtmp.youtube.com/live2/$YT_KEY" || true
+            ELAPSED=$(( $(date +%s) - START ))
+            if [ "$ELAPSED" -ge $((DUR - 15)) ]; then
+              echo "streamed the full ${DUR}s, done"
+              break
+            fi
+            echo "ffmpeg ended early after ${ELAPSED}s, retrying"
+            sleep 5
+          done
+          echo "stream step done at $(date -Is)"
