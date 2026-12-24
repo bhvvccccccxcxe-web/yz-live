@@ -702,25 +702,51 @@ def _chat_walk(node, out):
         for v in node:
             _chat_walk(v, out)
 
+def _chat_bootstrap():
+    """Return (api_key, continuation, visitor_data).
+
+    The page's own first continuation is an invalidation feed: it only carries
+    messages from the moment you start listening, which is why the strip stayed
+    empty on a chat that already had traffic. The sort sub-menu ("top chat" /
+    "live chat") continuations are reload feeds and return recent history, so
+    those are the seed.
+    """
+    html = _chat_get("https://www.youtube.com/live_chat?is_popout=1&v=" + VIDEO_ID)
+    m = _re.search(r'window\["ytInitialData"\]\s*=\s*(\{.*?\});</script>', html, _re.S)
+    k = _re.search(r'"INNERTUBE_API_KEY":"([^"]+)"', html)
+    if not m or not k:
+        raise ValueError("no chat bootstrap")
+    data = json.loads(m.group(1))
+    vd = _re.search(r'"visitorData":"([^"]+)"', html)
+    seed = None
+    try:
+        subs = data["contents"]["liveChatRenderer"]["header"]["liveChatHeaderRenderer"][
+            "viewSelector"]["sortFilterSubMenuRenderer"]["subMenuItems"]
+        for item in reversed(subs):
+            c = item.get("continuation", {}).get("reloadContinuationData", {}).get("continuation")
+            if c:
+                seed = c
+                break
+    except Exception:
+        seed = None
+    if seed is None:
+        c = _re.search(r'"continuation":"([^"]{20,})"', m.group(1))
+        if not c:
+            raise ValueError("no continuation")
+        seed = c.group(1)
+    return k.group(1), seed, (vd.group(1) if vd else "")
+
 def _chat_poll():
     counts = {}
     seen = set()
     cont = None
     key = None
+    vd = ""
     while True:
         try:
             if cont is None:
-                html = _chat_get("https://www.youtube.com/live_chat?is_popout=1&v=" + VIDEO_ID)
-                m = _re.search(r'window\["ytInitialData"\]\s*=\s*(\{.*?\});</script>', html, _re.S)
-                k = _re.search(r'"INNERTUBE_API_KEY":"([^"]+)"', html)
-                if not m or not k:
-                    raise ValueError("no chat bootstrap")
-                key = k.group(1)
-                c = _re.search(r'"continuation":"([^"]{20,})"', m.group(1))
-                if not c:
-                    raise ValueError("no continuation")
-                cont = c.group(1)
-            body = json.dumps({"context": {"client": {"clientName": "WEB", "clientVersion": "2.20240101.00.00", "hl": "ar", "gl": "EG"}}, "continuation": cont}).encode()
+                key, cont, vd = _chat_bootstrap()
+            body = json.dumps({"context": {"client": {"clientName": "WEB", "clientVersion": "2.20240101.00.00", "hl": "ar", "gl": "EG", "visitorData": vd}}, "continuation": cont}).encode()
             d = json.loads(_chat_get("https://www.youtube.com/youtubei/v1/live_chat/get_live_chat?key=" + key, body))
             msgs = []
             _chat_walk(d, msgs)
@@ -730,7 +756,7 @@ def _chat_poll():
                 if mid:
                     seen.add(mid)
                 nm2 = clean_name(nm)
-                if nm2:
+                if nm2 and nm2.lower() != clean_name(CHANNEL_HANDLE).lower():
                     counts[nm2] = counts.get(nm2, 0) + 1
             top = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:5]
             with _CHAT_LOCK:
