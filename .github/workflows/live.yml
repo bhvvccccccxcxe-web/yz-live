@@ -20,6 +20,43 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Dependencies
+        run: |
+          command -v ffmpeg >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
+          python3 -c "import PIL" 2>/dev/null || pip install --quiet pillow
+          ffmpeg -version | head -1
+
+      - name: Cache recitation
+        uses: actions/cache@v4
+        with:
+          path: audio
+          key: audio-rotation-v2
+
+      # Built BEFORE the slot wait so the download and the one-off audio build
+      # never eat into the scheduled start time.
+      - name: Assets
+        run: |
+          set -euo pipefail
+          mkdir -p audio
+          : > audio/raw_list.txt
+          while IFS='|' read -r name url surah; do
+            [ -n "$name" ] || continue
+            f="audio/${name}-${surah}.mp3"
+            if [ ! -s "$f" ]; then
+              echo "downloading $name $surah"
+              curl -fsSL --retry 5 --retry-delay 3 --max-time 900 -o "$f" "${url}${surah}.mp3"
+            fi
+            printf "file '%s/%s'\n" "$GITHUB_WORKSPACE" "$f" >> audio/raw_list.txt
+          done < audio_plan.txt
+          # One continuous rotation file: every reciter normalised to the same
+          # 44.1k stereo so the concat is seamless, then looped as a single input.
+          if [ ! -s audio/cycle.mp3 ]; then
+            ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i audio/raw_list.txt \
+              -ar 44100 -ac 2 -c:a libmp3lame -b:a 96k audio/cycle.mp3
+          fi
+          ffprobe -v error -show_entries format=duration -of csv=p=0 audio/cycle.mp3
+          du -sh audio
+
       - name: Wait for slot
         id: slot
         run: |
@@ -37,29 +74,6 @@ jobs:
           echo "duration=${DUR}" >> "$GITHUB_OUTPUT"
           echo "starting at $(date -Is)"
 
-      - name: Dependencies
-        run: |
-          command -v ffmpeg >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
-          python3 -c "import PIL" 2>/dev/null || pip install --quiet pillow
-          ffmpeg -version | head -1
-
-      - name: Cache recitation
-        uses: actions/cache@v4
-        with:
-          path: audio
-          key: minshawi-002-003-v1
-
-      - name: Assets
-        run: |
-          mkdir -p audio
-          for f in 002 003; do
-            if [ ! -s "audio/$f.mp3" ]; then
-              curl -fsSL --retry 5 --retry-delay 3 --max-time 900 -o "audio/$f.mp3" "https://cdn.mp3quran.net/audio/muhammad-minshawi/r1/$f.mp3"
-            fi
-          done
-          ls -l audio
-          printf "file '%s/audio/002.mp3'\nfile '%s/audio/003.mp3'\n" "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE" > audio_list.txt
-
       - name: Stream
         env:
           YT_KEY: ${{ secrets.YT_KEY }}
@@ -74,7 +88,7 @@ jobs:
             python3 gen.py $((DUR + 300)) | ffmpeg -hide_banner -loglevel warning -stats \
               -re -stream_loop -1 -i loop.mp4 \
               -f rawvideo -pix_fmt rgba -s 1280x720 -r 1 -i pipe:0 \
-              -re -stream_loop -1 -f concat -safe 0 -i audio_list.txt \
+              -re -stream_loop -1 -i audio/cycle.mp3 \
               -filter_complex "[0:v]fps=10,format=rgba[bg];[1:v]fps=10[ov];[bg][ov]overlay=0:0:format=auto:shortest=0,format=yuv420p[v];[2:a]volume=0.14,aresample=48000,apad[a]" \
               -map "[v]" -map "[a]" -r 10 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 20 \
               -b:v 1500k -maxrate 1800k -bufsize 3000k \
