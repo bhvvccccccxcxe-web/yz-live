@@ -753,7 +753,7 @@ def draw_chat_strip(canvas):
         return                      # empty or unreadable: no box at all
     h = int(round(58 * S))
     x0 = int(round(24 * S))
-    w = W - 2 * x0
+    w = W - 2 * x0 - int(round(302 * S))
     y0 = int(round(14 * S))
     d = ImageDraw.Draw(canvas)
     d.rounded_rectangle([x0, y0, x0 + w, y0 + h], radius=int(round(12 * S)),
@@ -785,10 +785,10 @@ def draw_channel_card(canvas):
     Cream and gold, small, part of the scene."""
     w = int(round(286 * S))
     h = int(round(104 * S))
-    x = int(round(24 * S))
-    # the background video carries its own «يلا نذاكر / ذاكر معانا ١٢ ساعة» in the
-    # bottom-left corner, so this block sits directly above it and repeats no name
-    y = H - h - int(round(152 * S))
+    x = W - w - int(round(24 * S))
+    # top right, clear of everything: the bottom-left corner belongs to the
+    # channel name burned into the background video
+    y = int(round(14 * S))
     d = ImageDraw.Draw(canvas)
     d.rounded_rectangle([x, y, x + w, y + h], radius=int(round(14 * S)),
                         fill=(250, 244, 233, 236), outline=(198, 160, 96, 255),
@@ -815,11 +815,16 @@ def build(now):
     paste_center(fr, text_layer("وقت المذاكرة" if study else "وقت الراحة", f_label,
                                (255,217,160,255) if study else (169,230,217,255)), CX, CY-int(round(58*S)))
     paste_center(fr, text_layer("الجولة " + ar(rnd), f_cycle, (247,238,226,255)), CX, CY+R+int(round(10*S)))
-    paste_center(fr, clock_layer(now), int(round(74*S)), int(round(688*S)))
+    _clk = clock_layer(now)
+    if _clk is not None:
+        fr.alpha_composite(_clk, (W - int(round(24*S)) - _clk.width, H - int(round(52*S)) - _clk.height))
     if CREDIT:
         lay = text_layer(CREDIT, f_credit, (247,238,226,120), direction="rtl")
         if lay is not None:
             fr.alpha_composite(lay, (W - int(round(24*S)) - lay.width, H - int(round(26*S)) - lay.height))
+    lay = text_layer("ذاكر معانا", _fch("reg", int(round(22 * S))), (232, 167, 90, 255), direction="rtl")
+    if lay is not None:
+        fr.alpha_composite(lay, (int(round(46 * S)), int(round(658 * S))))
     draw_channel_card(fr)
     draw_chat_strip(fr)
     return fr

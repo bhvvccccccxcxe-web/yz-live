@@ -114,7 +114,7 @@ jobs:
           DUR="${{ steps.slot.outputs.duration }}"
           [ -n "$DUR" ] || DUR=600
           python3 -c "import importlib.util;spec=importlib.util.spec_from_file_location('g','gen.py');g=importlib.util.module_from_spec(spec);spec.loader.exec_module(g);n=g.now_local();print('encoder clock',n.strftime('%H:%M:%S'),'state',g.state_for(n))"
-          BG="${BG:-loop.mp4}"
+          BG="${BG:-loop1080.mp4}"
           echo "background input: ${BG}"
           echo "streaming for ${DUR}s"
           for attempt in $(seq 1 40); do
