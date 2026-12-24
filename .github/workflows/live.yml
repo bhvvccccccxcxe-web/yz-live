@@ -114,7 +114,7 @@ jobs:
               -re -stream_loop -1 -i "${BGIN}" \
               -f rawvideo -pix_fmt rgba -s 1280x720 -r 1 -i pipe:0 \
               -re -stream_loop -1 -i "${AUDIO:-audio/recitation.mp3}" \
-              -filter_complex "[0:v]fps=10,format=rgba[bg];[1:v]fps=10[ov];[bg][ov]overlay=0:0:format=auto:shortest=0,scale=720:405,pad=720:1280:0:437:color=0x0b0b0c,format=yuv420p[v];[2:a]volume=0.6,aresample=48000,apad[a]" \
+              -filter_complex "[0:v]fps=10,format=rgba[bg];[1:v]fps=10[ov];[bg][ov]overlay=0:0:format=auto:shortest=0,split=2[c1][c2];[c2]scale=180:320:force_original_aspect_ratio=increase,crop=180:320,gblur=sigma=8,scale=720:1280:flags=bicubic,eq=brightness=-0.10[bgb];[c1]scale=720:405[fit];[bgb][fit]overlay=0:437,format=yuv420p[v];[2:a]volume=0.6,aresample=48000,apad[a]" \
               -map "[v]" -map "[a]" -r 10 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 20 \
               -b:v 1500k -maxrate 1800k -bufsize 3000k \
               -c:a aac -b:a 128k -ar 48000 \
