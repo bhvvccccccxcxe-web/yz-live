@@ -422,17 +422,17 @@ def clock_layer(now):
 
 
 f_board_title = ImageFont.truetype(FD+"NotoKufiArabic-Bold.ttf", 19)
-f_board_name  = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 21)
-f_board_name1 = ImageFont.truetype(FD+"NotoKufiArabic-Bold.ttf", 21)
-f_board_min   = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 19)
+f_board_name  = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 20)
+f_board_name1 = ImageFont.truetype(FD+"NotoKufiArabic-Bold.ttf", 20)
+f_board_min   = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 17)
 LATIN_FD = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 if not os.path.exists(LATIN_FD):
     LATIN_FD = FD + "NotoKufiArabic-Regular.ttf"
 f_latin      = ImageFont.truetype(LATIN_FD, 21)
 f_board_title_sm = ImageFont.truetype(FD+"NotoKufiArabic-Bold.ttf", 17)
-f_board_name_sm  = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 19)
-f_board_name_sm1 = ImageFont.truetype(FD+"NotoKufiArabic-Bold.ttf", 19)
-f_board_min_sm   = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 17)
+f_board_name_sm  = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 18)
+f_board_name_sm1 = ImageFont.truetype(FD+"NotoKufiArabic-Bold.ttf", 18)
+f_board_min_sm   = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 16)
 f_latin_min  = ImageFont.truetype(LATIN_FD, 19)
 
 def has_arabic(t):
@@ -445,9 +445,9 @@ def _draw_rows(canvas, rows, x, y, w, pad, row_h, f_name, f_name1, f_min, accent
         label = row[2] if len(row) > 2 else None
         cy = y + row_h * i + row_h // 2
         first = (i == 0 and accent_first)
-        col = (255, 217, 160, 255) if first else (247, 238, 226, 218)
+        col = (146, 104, 34, 255) if first else (62, 48, 30, 235)
         fnt = f_name1 if first else f_name
-        mcol = (232, 167, 90, 240) if first else (247, 238, 226, 165)
+        mcol = (146, 104, 34, 250) if first else (128, 106, 74, 210)
         m = label if label else ar(int(mins)) + unit
         try:
             d.text((x + pad, cy), m, font=f_min, fill=mcol, anchor="lm", direction="rtl")
@@ -477,38 +477,38 @@ def draw_tribute(canvas, x, y, w):
         live = []
     if not study and not live:
         return
-    pad = 12
+    pad = 10
     h = pad
     if study:
-        h += 24 + 25 * len(study)
+        h += 22 + 22 * len(study)
     if study and live:
-        h += 12
+        h += 8
     if live:
-        h += 22 + 23 * len(live)
+        h += 20 + 20 * len(live)
     h += pad - 2
     panel = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(panel)
-    d.rounded_rectangle([0, 0, w - 1, h - 1], radius=14, fill=(9, 11, 15, 210), outline=(247, 238, 226, 46), width=1)
+    d.rounded_rectangle([0, 0, w - 1, h - 1], radius=14, fill=(250, 244, 233, 236), outline=(198, 160, 96, 120), width=1)
     canvas.alpha_composite(panel, (x, y))
     d2 = ImageDraw.Draw(canvas)
     cy = y + pad
     if study:
         try:
-            d2.text((x + w - pad, cy + 12), "أكثر مذاكرة", font=f_board_title, fill=(232, 167, 90, 235), anchor="rm", direction="rtl")
+            d2.text((x + w - pad, cy + 12), "أكثر مذاكرة", font=f_board_title, fill=(138, 106, 60, 255), anchor="rm", direction="rtl")
         except Exception:
-            d2.text((x + w - pad, cy + 12), "أكثر مذاكرة", font=f_board_title, fill=(232, 167, 90, 235), anchor="rm")
-        cy += 24
-        cy = _draw_rows(canvas, study, x, cy, w, pad, 25, f_board_name, f_board_name1, f_board_min)
+            d2.text((x + w - pad, cy + 12), "أكثر مذاكرة", font=f_board_title, fill=(138, 106, 60, 255), anchor="rm")
+        cy += 22
+        cy = _draw_rows(canvas, study, x, cy, w, pad, 22, f_board_name, f_board_name1, f_board_min)
     if study and live:
-        d2.line([x + pad, cy + 5, x + w - pad, cy + 5], fill=(247, 238, 226, 40), width=1)
-        cy += 12
+        d2.line([x + pad, cy + 4, x + w - pad, cy + 4], fill=(198, 160, 96, 90), width=1)
+        cy += 8
     if live:
         try:
-            d2.text((x + w - pad, cy + 11), "أكثر متابعة", font=f_board_title_sm, fill=(169, 230, 217, 225), anchor="rm", direction="rtl")
+            d2.text((x + w - pad, cy + 11), "أكثر متابعة", font=f_board_title_sm, fill=(150, 112, 48, 240), anchor="rm", direction="rtl")
         except Exception:
-            d2.text((x + w - pad, cy + 11), "أكثر متابعة", font=f_board_title_sm, fill=(169, 230, 217, 225), anchor="rm")
-        cy += 24
-        _draw_rows(canvas, live, x, cy, w, pad, 23, f_board_name_sm, f_board_name_sm1, f_board_min_sm, accent_first=False, unit="")
+            d2.text((x + w - pad, cy + 11), "أكثر متابعة", font=f_board_title_sm, fill=(150, 112, 48, 240), anchor="rm")
+        cy += 20
+        _draw_rows(canvas, live, x, cy, w, pad, 20, f_board_name_sm, f_board_name_sm1, f_board_min_sm, accent_first=False, unit="")
 
 
 # --- the tribute screen -----------------------------------------------------
@@ -517,8 +517,11 @@ def draw_tribute(canvas, x, y, w):
 # the head of every run and again around the halfway mark, then the normal
 # scene comes back. Because it is driven by the run's own clock it repeats in
 # any later run without anyone touching it.
-TRIBUTE_CARD = os.environ.get("TRIBUTE_CARD", "scene/tribute-card.png")
-CARD_HEAD_SECS = int(os.environ.get("TRIBUTE_HEAD", "20"))
+TRIBUTE_CARD = os.environ.get("TRIBUTE_CARD", "scene/tribute-1.png")
+TRIBUTE_GLOB = os.environ.get("TRIBUTE_GLOB", "scene/tribute-*.png")
+CARD_PAGE_SECS = int(os.environ.get("TRIBUTE_PAGE_SECS", "60"))
+CARD_BLOCK_SECS = int(os.environ.get("TRIBUTE_BLOCK_SECS", "300"))
+CARD_HEAD_SECS = int(os.environ.get("TRIBUTE_HEAD", "300"))
 CARD_HALF_SECS = 20
 RUN_T0 = time.time()
 RUN_SECS = int(sys.argv[1]) if len(sys.argv) > 1 and str(sys.argv[1]).isdigit() else 0
@@ -532,13 +535,42 @@ def _card_image():
             _card_state["im"] = None
     return _card_state["im"]
 
+def _pages():
+    """Every tribute page on the branch, in order: tribute-1.png, tribute-2.png...
+    Page 1 is the card the site agent made first; the rest are added by dropping
+    the file in. One page is a valid cycle of one."""
+    if "pages" not in _card_state:
+        import glob as _glob
+        found = sorted(_glob.glob(TRIBUTE_GLOB))
+        if not found and os.path.exists(TRIBUTE_CARD):
+            found = [TRIBUTE_CARD]
+        _card_state["pages"] = found
+    return _card_state["pages"]
+
+def _page_image(path):
+    key = "im:" + path
+    if key not in _card_state:
+        try:
+            _card_state[key] = Image.open(path).convert("RGB")
+        except Exception:
+            _card_state[key] = None
+    return _card_state[key]
+
 def tribute_due():
+    """A tribute block at the head of the run and again around halfway. Inside a
+    block the page turns every CARD_PAGE_SECS, then the study scene comes back."""
     el = time.time() - RUN_T0
-    if el < CARD_HEAD_SECS:
+    if el < CARD_BLOCK_SECS:
         return True
-    if RUN_SECS > 1200 and abs(el - RUN_SECS / 2.0) < CARD_HALF_SECS:
+    if RUN_SECS > 1800 and abs(el - RUN_SECS / 2.0) < CARD_BLOCK_SECS / 2.0:
         return True
     return False
+
+def _block_offset():
+    el = time.time() - RUN_T0
+    if el < CARD_BLOCK_SECS:
+        return el
+    return el - (RUN_SECS / 2.0 - CARD_BLOCK_SECS / 2.0)
 
 def _warm_bg():
     if "bg" not in _card_state:
@@ -555,7 +587,11 @@ def tribute_frame():
     """The card on air. A landscape card that is already the frame size is shown
     whole, nothing added around it. A portrait card is fitted to the full height
     with one calm line beside it, because under it there is no room."""
-    card = _card_image()
+    pages = _pages()
+    if not pages:
+        return None
+    idx = int(_block_offset() // max(1, CARD_PAGE_SECS)) % len(pages)
+    card = _page_image(pages[idx])
     if card is None:
         return None
     if card.width >= card.height * 1.4:
@@ -598,7 +634,7 @@ def build(now):
         lay = text_layer(CREDIT, f_credit, (247,238,226,120), direction="rtl")
         if lay is not None:
             fr.alpha_composite(lay, (W - 24 - lay.width, H - 26 - lay.height))
-    draw_tribute(fr, 232, 505, 306)
+    draw_tribute(fr, 232, 500, 306)
     return fr
 
 def main():

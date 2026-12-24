@@ -105,7 +105,7 @@ jobs:
       - name: Stream
         env:
           YT_KEY: ${{ secrets.YT_KEY }}
-          TRIBUTE_HEAD: ${{ inputs.card_hold || '20' }}
+          TRIBUTE_BLOCK_SECS: ${{ inputs.card_hold || '300' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
