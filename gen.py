@@ -27,10 +27,9 @@ CAIRO_OFFSET = int(os.environ.get("CAIRO_OFFSET_SECONDS", "7200"))
 CREDIT = os.environ.get("CREDIT_TEXT", "").strip()
 import json, threading, urllib.request, re as _re
 
-TRIBUTE_URLS = {
-    "study": "http://yalla-zaker.kesug.com/api.php?action=tribute&kind=study&range=today",
-    "live":  "http://yalla-zaker.kesug.com/api.php?action=tribute&kind=live",
-}
+STATIC_BASE = os.environ.get("TRIBUTE_BASE", "https://yz-static.pages.dev")
+TRIBUTE_PATHS = ["/tribute.json", "/api/tribute.json", "/data/tribute.json", "/tribute/index.json"]
+TRIBUTE_SIDE = {"study": ["/tribute-study.json", "/api/tribute-study.json"], "live": ["/tribute-live.json", "/api/tribute-live.json"]}
 TRIBUTE_CACHE = os.environ.get("TRIBUTE_CACHE", "/tmp/tribute_cache.json")
 TRIBUTE = {"study": [], "live": []}
 TRIBUTE_EVERY = int(os.environ.get("TRIBUTE_EVERY", "180"))
@@ -83,37 +82,162 @@ def _norm(items):
             out.append((str(name).strip()[:26], float(mins)))
     return out
 
-def _fetch(kind):
-    req = urllib.request.Request(TRIBUTE_URLS[kind], headers={"User-Agent": UA, "Accept": "application/json, text/plain, */*", "Accept-Language": "ar,en"})
+
+# --- the host's anti-bot check (aes.js) -------------------------------------
+# InfinityFree serves a page that sets a __test cookie computed as
+# slowAES.decrypt(c, 2, a, b); with no JS engine here we do the same AES-CBC
+# decryption in Python. Pure stdlib, tested against the NIST AES-128 vector.
+SBOX=[
+0x63,0x7c,0x77,0x7b,0xf2,0x6b,0x6f,0xc5,0x30,0x01,0x67,0x2b,0xfe,0xd7,0xab,0x76,
+0xca,0x82,0xc9,0x7d,0xfa,0x59,0x47,0xf0,0xad,0xd4,0xa2,0xaf,0x9c,0xa4,0x72,0xc0,
+0xb7,0xfd,0x93,0x26,0x36,0x3f,0xf7,0xcc,0x34,0xa5,0xe5,0xf1,0x71,0xd8,0x31,0x15,
+0x04,0xc7,0x23,0xc3,0x18,0x96,0x05,0x9a,0x07,0x12,0x80,0xe2,0xeb,0x27,0xb2,0x75,
+0x09,0x83,0x2c,0x1a,0x1b,0x6e,0x5a,0xa0,0x52,0x3b,0xd6,0xb3,0x29,0xe3,0x2f,0x84,
+0x53,0xd1,0x00,0xed,0x20,0xfc,0xb1,0x5b,0x6a,0xcb,0xbe,0x39,0x4a,0x4c,0x58,0xcf,
+0xd0,0xef,0xaa,0xfb,0x43,0x4d,0x33,0x85,0x45,0xf9,0x02,0x7f,0x50,0x3c,0x9f,0xa8,
+0x51,0xa3,0x40,0x8f,0x92,0x9d,0x38,0xf5,0xbc,0xb6,0xda,0x21,0x10,0xff,0xf3,0xd2,
+0xcd,0x0c,0x13,0xec,0x5f,0x97,0x44,0x17,0xc4,0xa7,0x7e,0x3d,0x64,0x5d,0x19,0x73,
+0x60,0x81,0x4f,0xdc,0x22,0x2a,0x90,0x88,0x46,0xee,0xb8,0x14,0xde,0x5e,0x0b,0xdb,
+0xe0,0x32,0x3a,0x0a,0x49,0x06,0x24,0x5c,0xc2,0xd3,0xac,0x62,0x91,0x95,0xe4,0x79,
+0xe7,0xc8,0x37,0x6d,0x8d,0xd5,0x4e,0xa9,0x6c,0x56,0xf4,0xea,0x65,0x7a,0xae,0x08,
+0xba,0x78,0x25,0x2e,0x1c,0xa6,0xb4,0xc6,0xe8,0xdd,0x74,0x1f,0x4b,0xbd,0x8b,0x8a,
+0x70,0x3e,0xb5,0x66,0x48,0x03,0xf6,0x0e,0x61,0x35,0x57,0xb9,0x86,0xc1,0x1d,0x9e,
+0xe1,0xf8,0x98,0x11,0x69,0xd9,0x8e,0x94,0x9b,0x1e,0x87,0xe9,0xce,0x55,0x28,0xdf,
+0x8c,0xa1,0x89,0x0d,0xbf,0xe6,0x42,0x68,0x41,0x99,0x2d,0x0f,0xb0,0x54,0xbb,0x16]
+INV=[0]*256
+for i,v in enumerate(SBOX): INV[v]=i
+RCON=[0x01,0x02,0x04,0x08,0x10,0x20,0x40,0x80,0x1b,0x36]
+def xt(a): return ((a<<1)^0x1b)&0xff if a&0x80 else (a<<1)
+def mul(a,b):
+    r=0
+    while b:
+        if b&1: r^=a
+        a=xt(a); b>>=1
+    return r&0xff
+def expand(key):
+    w=[list(key[i*4:i*4+4]) for i in range(4)]
+    for i in range(4,44):
+        t=list(w[i-1])
+        if i%4==0:
+            t=t[1:]+t[:1]; t=[SBOX[x] for x in t]; t[0]^=RCON[i//4-1]
+        w.append([w[i-4][j]^t[j] for j in range(4)])
+    return w
+def add_round_key(s,w,rnd):
+    for c in range(4):
+        for r in range(4):
+            s[r+4*c]^=w[rnd*4+c][r]
+def inv_shift_rows(s):
+    # row r shifted left by r in encryption => right by r for decryption
+    out=list(s)
+    for r in range(1,4):
+        row=[s[r+4*c] for c in range(4)]
+        row=row[-r:]+row[:-r]
+        for c in range(4): out[r+4*c]=row[c]
+    return out
+def inv_sub_bytes(s): return [INV[x] for x in s]
+def inv_mix_columns(s):
+    out=[0]*16
+    for c in range(4):
+        a=[s[r+4*c] for r in range(4)]
+        out[0+4*c]=mul(a[0],14)^mul(a[1],11)^mul(a[2],13)^mul(a[3],9)
+        out[1+4*c]=mul(a[0],9)^mul(a[1],14)^mul(a[2],11)^mul(a[3],13)
+        out[2+4*c]=mul(a[0],13)^mul(a[1],9)^mul(a[2],14)^mul(a[3],11)
+        out[3+4*c]=mul(a[0],11)^mul(a[1],13)^mul(a[2],9)^mul(a[3],14)
+    return out
+def decrypt_block(block,key):
+    w=expand(key); s=list(block)
+    add_round_key(s,w,10)
+    for rnd in range(9,0,-1):
+        s=inv_shift_rows(s); s=inv_sub_bytes(s); add_round_key(s,w,rnd); s=inv_mix_columns(s)
+    s=inv_shift_rows(s); s=inv_sub_bytes(s); add_round_key(s,w,0)
+    return s
+def cbc_decrypt(ct,key,iv):
+    out=[]; prev=list(iv)
+    for i in range(0,len(ct),16):
+        blk=list(ct[i:i+16]); dec=decrypt_block(blk,key)
+        out+= [dec[j]^prev[j] for j in range(16)]; prev=blk
+    return bytes(out)
+
+_COOKIE = {"__test": None}
+
+def _solve_challenge(html):
+    try:
+        m = _re.search(r'a=toNumbers\("([0-9a-fA-F]+)"\).*?b=toNumbers\("([0-9a-fA-F]+)"\).*?c=toNumbers\("([0-9a-fA-F]+)"\)', html, _re.S)
+        if not m:
+            return None
+        key = bytes.fromhex(m.group(1)); iv = bytes.fromhex(m.group(2)); ct = bytes.fromhex(m.group(3))
+        if len(key) != 16 or len(iv) != 16 or not ct:
+            return None
+        return cbc_decrypt(ct, key, iv).hex()
+    except Exception:
+        return None
+
+def _get(url):
+    hdrs = {"User-Agent": UA, "Accept": "application/json, text/plain, */*", "Accept-Language": "ar,en"}
+    if _COOKIE["__test"]:
+        hdrs["Cookie"] = "__test=" + _COOKIE["__test"]
+    req = urllib.request.Request(url, headers=hdrs)
     with urllib.request.urlopen(req, timeout=15) as r:
-        raw = r.read().decode("utf-8", "replace")
-    if raw.lstrip().startswith("<"):
-        return None            # hosting challenge page: keep the last good list
-    d = json.loads(raw)
-    if isinstance(d, dict):
-        cand = None
-        for v in d.values():
-            if isinstance(v, list) and v:
-                cand = v
+        return r.read().decode("utf-8", "replace")
+
+def _json(url):
+    try:
+        raw = _get(url).strip()
+        if not raw or raw[0] not in "[{":
+            return None
+        return json.loads(raw)
+    except Exception:
+        return None
+
+def _rows_from(obj, kind):
+    """Pull a top list out of whatever shape the publisher wrote."""
+    if isinstance(obj, list):
+        items = obj
+    elif isinstance(obj, dict):
+        items = None
+        for key in (kind, "rows", "items", "data", "top", "list", "users"):
+            v = obj.get(key)
+            if isinstance(v, list):
+                items = v
                 break
-        items = cand if cand is not None else []
-    elif isinstance(d, list):
-        items = d
+        if items is None:
+            for v in obj.values():
+                if isinstance(v, list):
+                    items = v
+                    break
+        if items is None and ("name" in obj or "user" in obj):
+            items = [obj]
     else:
         items = []
-    rows = _norm(items)
-    return rows[:5] if rows else None
+    return _norm(items or []) or None
+
+def _fetch(kind):
+    for path in TRIBUTE_PATHS:
+        obj = _json(STATIC_BASE + path)
+        if isinstance(obj, dict):
+            rows = _rows_from(obj.get(kind) if kind in obj else obj, kind)
+            if rows:
+                return rows[:5]
+    for path in TRIBUTE_SIDE[kind]:
+        obj = _json(STATIC_BASE + path)
+        rows = _rows_from(obj, kind)
+        if rows:
+            return rows[:5]
+    return None
 
 def _poller():
     while True:
+        changed = False
         for kind in ("study", "live"):
             try:
                 rows = _fetch(kind)
                 if rows:
                     TRIBUTE[kind] = rows
-                    _save_cache()
+                    changed = True
             except Exception:
                 pass
+        if changed:
+            _save_cache()
         time.sleep(max(60, TRIBUTE_EVERY))
 
 _load_cache()
@@ -208,50 +332,76 @@ LATIN_FD = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 if not os.path.exists(LATIN_FD):
     LATIN_FD = FD + "NotoKufiArabic-Regular.ttf"
 f_latin      = ImageFont.truetype(LATIN_FD, 21)
+f_board_title_sm = ImageFont.truetype(FD+"NotoKufiArabic-Bold.ttf", 17)
+f_board_name_sm  = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 19)
+f_board_name_sm1 = ImageFont.truetype(FD+"NotoKufiArabic-Bold.ttf", 19)
+f_board_min_sm   = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", 17)
 f_latin_min  = ImageFont.truetype(LATIN_FD, 19)
 
 def has_arabic(t):
     return any("\u0600" <= ch <= "\u06ff" for ch in t)
 
-def draw_board(canvas, title, rows, x, y, w, compact=False):
-    """A quiet panel: title, then up to len(rows) rows of name + minutes."""
-    if not rows:
-        return
-    rows = rows[:3] if compact else rows[:5]
-    pad = 12
-    title_h = 24
-    row_h = 26 if not compact else 23
-    h = pad + title_h + row_h * len(rows) + pad - 4
-    panel = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(panel)
-    d.rounded_rectangle([0, 0, w - 1, h - 1], radius=14, fill=(10, 12, 16, 132), outline=(247, 238, 226, 40), width=1)
-    canvas.alpha_composite(panel, (x, y))
-    d2 = ImageDraw.Draw(canvas)
-    # title, right aligned
-    try:
-        d2.text((x + w - pad, y + pad + title_h // 2), title, font=f_board_title, fill=(232, 167, 90, 220), anchor="rm", direction="rtl")
-    except Exception:
-        d2.text((x + w - pad, y + pad + title_h // 2), title, font=f_board_title, fill=(232, 167, 90, 220), anchor="rm")
+def _draw_rows(canvas, rows, x, y, w, pad, row_h, f_name, f_name1, f_min, accent_first=True):
+    d = ImageDraw.Draw(canvas)
     for i, (name, mins) in enumerate(rows):
-        cy = y + pad + title_h + row_h * i + row_h // 2
-        first = (i == 0)
-        col = (255, 217, 160, 255) if first else (247, 238, 226, 215)
-        fnt = f_board_name1 if first else f_board_name
-        mfnt = f_latin_min
-        mcol = (232, 167, 90, 235) if first else (247, 238, 226, 150)
-        m = ar(int(mins)) + "د"
+        cy = y + row_h * i + row_h // 2
+        first = (i == 0 and accent_first)
+        col = (255, 217, 160, 255) if first else (247, 238, 226, 218)
+        fnt = f_name1 if first else f_name
+        mcol = (232, 167, 90, 240) if first else (247, 238, 226, 165)
+        m = ar(int(mins)) + " د"
         try:
-            d2.text((x + pad, cy), m, font=f_board_min, fill=mcol, anchor="lm", direction="rtl")
+            d.text((x + pad, cy), m, font=f_min, fill=mcol, anchor="lm", direction="rtl")
         except Exception:
-            d2.text((x + pad, cy), m, font=f_board_min, fill=mcol, anchor="lm")
+            d.text((x + pad, cy), m, font=f_min, fill=mcol, anchor="lm")
         nm = name if len(name) <= 22 else name[:21] + "…"
         if has_arabic(nm):
             try:
-                d2.text((x + w - pad - 58, cy), nm, font=fnt, fill=col, anchor="rm", direction="rtl")
+                d.text((x + w - pad, cy), nm, font=fnt, fill=col, anchor="rm", direction="rtl")
             except Exception:
-                d2.text((x + w - pad - 58, cy), nm, font=fnt, fill=col, anchor="rm")
+                d.text((x + w - pad, cy), nm, font=fnt, fill=col, anchor="rm")
         else:
-            d2.text((x + w - pad, cy), nm, font=f_latin, fill=col, anchor="rm")
+            d.text((x + w - pad, cy), nm, font=f_latin, fill=col, anchor="rm")
+    return y + row_h * len(rows)
+
+def draw_tribute(canvas, x, y, w):
+    """One quiet panel, two sections: top studiers, then top watchers."""
+    study = (TRIBUTE.get("study") or [])[:3]
+    live = (TRIBUTE.get("live") or [])[:2]
+    if not study and not live:
+        return
+    pad = 12
+    h = pad
+    if study:
+        h += 24 + 25 * len(study)
+    if study and live:
+        h += 12
+    if live:
+        h += 22 + 23 * len(live)
+    h += pad - 2
+    panel = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(panel)
+    d.rounded_rectangle([0, 0, w - 1, h - 1], radius=14, fill=(9, 11, 15, 210), outline=(247, 238, 226, 46), width=1)
+    canvas.alpha_composite(panel, (x, y))
+    d2 = ImageDraw.Draw(canvas)
+    cy = y + pad
+    if study:
+        try:
+            d2.text((x + w - pad, cy + 12), "أكثر مذاكرة", font=f_board_title, fill=(232, 167, 90, 235), anchor="rm", direction="rtl")
+        except Exception:
+            d2.text((x + w - pad, cy + 12), "أكثر مذاكرة", font=f_board_title, fill=(232, 167, 90, 235), anchor="rm")
+        cy += 24
+        cy = _draw_rows(canvas, study, x, cy, w, pad, 25, f_board_name, f_board_name1, f_board_min)
+    if study and live:
+        d2.line([x + pad, cy + 5, x + w - pad, cy + 5], fill=(247, 238, 226, 40), width=1)
+        cy += 12
+    if live:
+        try:
+            d2.text((x + w - pad, cy + 11), "أكثر متابعة", font=f_board_title_sm, fill=(169, 230, 217, 225), anchor="rm", direction="rtl")
+        except Exception:
+            d2.text((x + w - pad, cy + 11), "أكثر متابعة", font=f_board_title_sm, fill=(169, 230, 217, 225), anchor="rm")
+        cy += 24
+        _draw_rows(canvas, live, x, cy, w, pad, 23, f_board_name_sm, f_board_name_sm1, f_board_min_sm, accent_first=False)
 
 def build(now):
     st, rem, rnd = state_for(now)
@@ -266,8 +416,7 @@ def build(now):
         lay = text_layer(CREDIT, f_credit, (247,238,226,120), direction="rtl")
         if lay is not None:
             fr.alpha_composite(lay, (W - 24 - lay.width, H - 26 - lay.height))
-    draw_board(fr, "أكثر مذاكرة", TRIBUTE.get("study") or [], 236, 500, 264)
-    draw_board(fr, "أكثر متابعة", TRIBUTE.get("live") or [], 1000, 36, 252, compact=True)
+    draw_tribute(fr, 232, 505, 306)
     return fr
 
 def main():
