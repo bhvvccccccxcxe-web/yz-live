@@ -12,8 +12,11 @@ on:
         description: 'wait for the next slot (true/false)'
         default: 'false'
       audio:
-        description: 'ambience (our own rain bed) or recitation'
+        description: 'ambience (our own calm bed) or recitation'
         default: 'ambience'
+      card_hold:
+        description: 'seconds to hold the tribute card at the head of the run'
+        default: '20'
 jobs:
   stream:
     runs-on: ubuntu-latest
@@ -102,6 +105,7 @@ jobs:
       - name: Stream
         env:
           YT_KEY: ${{ secrets.YT_KEY }}
+          TRIBUTE_HEAD: ${{ inputs.card_hold || '20' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail

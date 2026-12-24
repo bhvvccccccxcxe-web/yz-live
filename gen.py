@@ -518,7 +518,7 @@ def draw_tribute(canvas, x, y, w):
 # scene comes back. Because it is driven by the run's own clock it repeats in
 # any later run without anyone touching it.
 TRIBUTE_CARD = os.environ.get("TRIBUTE_CARD", "scene/tribute-card.png")
-CARD_HEAD_SECS = 20
+CARD_HEAD_SECS = int(os.environ.get("TRIBUTE_HEAD", "20"))
 CARD_HALF_SECS = 20
 RUN_T0 = time.time()
 RUN_SECS = int(sys.argv[1]) if len(sys.argv) > 1 and str(sys.argv[1]).isdigit() else 0
@@ -552,13 +552,21 @@ def _warm_bg():
     return _card_state["bg"]
 
 def tribute_frame():
-    """The card at the full height of the frame - as large as a portrait card can
-    be here without cropping a name off - with one calm line beside it on the
-    warm ground. Under the card there is no room at that size, so the line sits
-    to its left, right-aligned against it."""
+    """The card on air. A landscape card that is already the frame size is shown
+    whole, nothing added around it. A portrait card is fitted to the full height
+    with one calm line beside it, because under it there is no room."""
     card = _card_image()
     if card is None:
         return None
+    if card.width >= card.height * 1.4:
+        fr = Image.new("RGBA", (W, H), (246, 238, 226, 255))
+        if (card.width, card.height) == (W, H):
+            fr.paste(card, (0, 0))
+        else:
+            fit = card.copy()
+            fit.thumbnail((W, H), Image.LANCZOS)
+            fr.paste(fit, ((W - fit.width) // 2, (H - fit.height) // 2))
+        return fr
     fr = _warm_bg().convert("RGBA")
     ch = H
     cw = max(1, int(round(card.width * ch / float(card.height))))
