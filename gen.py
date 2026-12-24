@@ -33,6 +33,7 @@ TRIBUTE_SIDE = {"study": ["/tribute-study.json", "/api/tribute-study.json"], "li
 TRIBUTE_CACHE = os.environ.get("TRIBUTE_CACHE", "/tmp/tribute_cache.json")
 TRIBUTE = {"study": [], "live": []}
 TRIBUTE_DAY = {"study": None, "live": None}
+TRIBUTE_AT = {"study": None, "live": None}   # epoch seconds the source generated it
 TRIBUTE_EVERY = int(os.environ.get("TRIBUTE_EVERY", "180"))
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
 
@@ -43,14 +44,20 @@ def _load_cache():
         for k in TRIBUTE:
             v = d.get(k)
             if isinstance(v, list):
-                TRIBUTE[k] = [(str(a)[:26], float(b)) for a, b in v if a is not None][:5]
+                rows = []
+                for row in v:
+                    if not row or row[0] is None:
+                        continue
+                    lb = row[2] if len(row) > 2 else None
+                    rows.append((str(row[0])[:26], float(row[1]), lb))
+                TRIBUTE[k] = rows[:5]
     except Exception:
         pass
 
 def _save_cache():
     try:
         with open(TRIBUTE_CACHE, "w", encoding="utf-8") as f:
-            json.dump({k: [[a, b] for a, b in v] for k, v in TRIBUTE.items()}, f, ensure_ascii=False)
+            json.dump({k: [list(r) for r in v] for k, v in TRIBUTE.items()}, f, ensure_ascii=False)
     except Exception:
         pass
 
@@ -66,12 +73,15 @@ def _day_of(obj):
     return None
 
 def _norm(items):
+    """Rows come back as (name, value, label). The label is the source's own
+    Arabic hours string when it sends one; it is drawn exactly as given."""
     out = []
     for it in items:
         if isinstance(it, (list, tuple)) and len(it) >= 2:
             nm, mv = it[0], it[1]
+            lb = it[2] if len(it) > 2 else None
             if isinstance(nm, str) and nm.strip() and isinstance(mv, (int, float)) and not isinstance(mv, bool):
-                out.append((nm.strip()[:26], float(mv)))
+                out.append((nm.strip()[:26], float(mv), lb if isinstance(lb, str) and lb.strip() else None))
             continue
         if not isinstance(it, dict):
             continue
@@ -95,8 +105,13 @@ def _norm(items):
                 if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0:
                     mins = v
                     break
+        label = None
+        for k, v in it.items():
+            if str(k).lower() in ("hours", "hour", "label", "display", "text", "ساعات") and isinstance(v, str) and v.strip():
+                label = v.strip()
+                break
         if name and mins is not None:
-            out.append((str(name).strip()[:26], float(mins)))
+            out.append((str(name).strip()[:26], float(mins), label))
     return out
 
 
@@ -246,12 +261,18 @@ def _fetch(kind):
 
 ENGAGEMENT_REPO = os.environ.get("ENGAGEMENT_REPO", "bhvvccccccxcxe-web/yz-live")
 ENGAGEMENT_PATH = os.environ.get("ENGAGEMENT_PATH", "tribute-engagement.json")
+STUDY_PATH = os.environ.get("STUDY_PATH", "tribute-study.json")
 GH_TOKEN = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or ""
 
-def _fetch_engagement():
-    """Top commenters, published into this repo by the agent that reads Studio."""
+def _fetch_repo(path, kind):
+    """A board published into this repo by whichever agent owns the source.
+
+    The site agent pushes the study board here; the comment reader pushes the
+    engagement board. Reading the repo rather than the site is deliberate: the
+    host puts an aes.js cookie challenge in front of every plain client.
+    """
     import base64
-    url = "https://api.github.com/repos/%s/contents/%s?ref=main" % (ENGAGEMENT_REPO, ENGAGEMENT_PATH)
+    url = "https://api.github.com/repos/%s/contents/%s?ref=main" % (ENGAGEMENT_REPO, path)
     hdrs = {"User-Agent": UA, "Accept": "application/vnd.github+json"}
     if GH_TOKEN:
         hdrs["Authorization"] = "Bearer " + GH_TOKEN
@@ -260,16 +281,45 @@ def _fetch_engagement():
         d = json.loads(r.read().decode("utf-8", "replace"))
     raw = base64.b64decode(d.get("content", "")).decode("utf-8", "replace")
     obj = json.loads(raw)
-    rows = _rows_from(obj, "live")
-    if rows:
-        TRIBUTE_DAY["live"] = _day_of(obj)
+    rows = _rows_from(obj, kind)
+    if not rows:
+        return rows
+    at = _at_of(obj)
+    prev = TRIBUTE_AT.get(kind)
+    if at and prev and at <= prev:
+        # an older push must never overwrite a newer board
+        return None
+    TRIBUTE_DAY[kind] = _day_of(obj)
+    if at:
+        TRIBUTE_AT[kind] = at
     return rows
+
+def _at_of(obj):
+    """When the source generated the board, if it says so."""
+    if not isinstance(obj, dict):
+        return None
+    for k in ("generated_at", "generatedAt", "generated", "at", "ts", "time", "updated_at"):
+        v = obj.get(k)
+        if isinstance(v, (int, float)) and v > 1e9:
+            return float(v)
+        if isinstance(v, str) and len(v) >= 10:
+            try:
+                return datetime.datetime.fromisoformat(v.replace("Z", "+00:00")).timestamp()
+            except Exception:
+                continue
+    return None
+
+def _fetch_engagement():
+    return _fetch_repo(ENGAGEMENT_PATH, "live")
+
+def _fetch_study():
+    return _fetch_repo(STUDY_PATH, "study")
 
 def _poller():
     while True:
         changed = False
         try:
-            rows = _fetch("study")
+            rows = _fetch_study()
             if rows:
                 TRIBUTE["study"] = rows
                 changed = True
@@ -389,13 +439,15 @@ def has_arabic(t):
 
 def _draw_rows(canvas, rows, x, y, w, pad, row_h, f_name, f_name1, f_min, accent_first=True, unit=" د"):
     d = ImageDraw.Draw(canvas)
-    for i, (name, mins) in enumerate(rows):
+    for i, row in enumerate(rows):
+        name, mins = row[0], row[1]
+        label = row[2] if len(row) > 2 else None
         cy = y + row_h * i + row_h // 2
         first = (i == 0 and accent_first)
         col = (255, 217, 160, 255) if first else (247, 238, 226, 218)
         fnt = f_name1 if first else f_name
         mcol = (232, 167, 90, 240) if first else (247, 238, 226, 165)
-        m = ar(int(mins)) + unit
+        m = label if label else ar(int(mins)) + unit
         try:
             d.text((x + pad, cy), m, font=f_min, fill=mcol, anchor="lm", direction="rtl")
         except Exception:
@@ -413,11 +465,14 @@ def _draw_rows(canvas, rows, x, y, w, pad, row_h, f_name, f_name1, f_min, accent
 def draw_tribute(canvas, x, y, w):
     """One quiet panel, two sections: top studiers, then top watchers."""
     today = _today()
-    study = (TRIBUTE.get("study") or [])[:3]
+    study = (TRIBUTE.get("study") or [])[:5]
     live = (TRIBUTE.get("live") or [])[:2]
-    if TRIBUTE_DAY.get("study") and TRIBUTE_DAY["study"] != today:
-        study = []          # a stale list is worse than no list
-    if TRIBUTE_DAY.get("live") and TRIBUTE_DAY["live"] != today:
+    # A list from another day is dropped only when the source never said when it
+    # was generated. With a generation time we keep showing it: the panel must
+    # never blank out, and past midnight the new day's list replaces it.
+    if TRIBUTE_DAY.get("study") and TRIBUTE_DAY["study"] != today and not TRIBUTE_AT.get("study"):
+        study = []
+    if TRIBUTE_DAY.get("live") and TRIBUTE_DAY["live"] != today and not TRIBUTE_AT.get("live"):
         live = []
     if not study and not live:
         return
