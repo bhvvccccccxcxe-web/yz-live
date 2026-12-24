@@ -115,7 +115,7 @@ jobs:
           BG="${BG:-loop.mp4}"
           echo "background input: ${BG}"
           echo "streaming for ${DUR}s"
-          for attempt in 1 2 3; do
+          for attempt in $(seq 1 40); do
             START=$(date +%s)
             # A cycle file must start where the wall clock says we are, or the
             # picture and the timer disagree. Seek does not work here: ffmpeg
@@ -148,7 +148,7 @@ jobs:
               echo "streamed the full ${DUR}s, done"
               break
             fi
-            echo "ffmpeg ended early after ${ELAPSED}s, retrying"
-            sleep 5
+            echo "ffmpeg ended early after ${ELAPSED}s, retrying (attempt ${attempt})"
+            sleep 10
           done
           echo "stream step done at $(date -Is)"
