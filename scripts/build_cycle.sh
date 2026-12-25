@@ -6,6 +6,10 @@
 # Break block  = break-start (once) + break-hold (still, held) + break-end (once)
 #                padded to exactly 6000 frames (10:00 at 10fps)
 #
+# A sixth argument replaces the held card with a one-off custom clip: the clip
+# plays from the head of the break and the still covers whatever is left of the
+# 10 minutes, so a 40-second clip costs nothing and a 10-minute one fills it.
+#
 # All pieces are stream-copied into the cycle, so building an hour costs
 # seconds. Only the study tail is re-encoded, because a stream copy cannot
 # cut mid-clip.
@@ -19,6 +23,7 @@ START="${2:-scene/break-start.mp4}"
 HOLD="${3:-scene/break-hold.png}"
 END="${4:-scene/break-end.mp4}"
 OUT="${5:-cycle.mp4}"
+CUSTOM="${6:-}"
 
 FPS=10
 STUDY_FRAMES=$((50 * 60 * FPS))   # 30000
@@ -28,6 +33,7 @@ for f in "$STUDY" "$START" "$HOLD" "$END"; do
   [ -f "$f" ] || { echo "build_cycle: missing $f" >&2; exit 2; }
 done
 
+rm -f "${OUT%.mp4}.custom_frames"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -82,11 +88,32 @@ HFR=$((BREAK_FRAMES - SFR - EFR))
 [ "$HFR" -gt 0 ] || { echo "build_cycle: break clips too long ($SFR + $EFR >= $BREAK_FRAMES frames)" >&2; exit 5; }
 echo "build_cycle: break start $SFR + hold $HFR + end $EFR = $BREAK_FRAMES frames"
 
+# One-off custom break: encode the clip to the cycle's params and cut it to the
+# frames the break has free, so the concat stays a stream copy.
+CFR=0
+if [ -n "$CUSTOM" ] && [ -f "$CUSTOM" ]; then
+  enc "$TMP/custom.mp4" -i "$CUSTOM" -vf "scale=1920:1080:flags=lanczos,setsar=1" -frames:v "$HFR"
+  CFR="$(probe_frames "$TMP/custom.mp4")"
+  case "$CFR" in ''|*[!0-9]*) CFR=0 ;; esac
+  if [ "$CFR" -le 0 ]; then
+    echo "build_cycle: custom break produced no frames - streaming the normal break" >&2
+    CFR=0
+  elif [ "$CFR" -gt "$HFR" ]; then
+    CFR="$HFR"
+  fi
+  echo "build_cycle: custom break $CFR frames, hold covers the other $((HFR - CFR))"
+  printf '%s' "$CFR" > "${OUT%.mp4}.custom_frames"
+fi
+
 # The hold is a still, so it is encoded once as a 10s unit and repeated in the
 # concat list. Encoding the full 9-10 minutes in one go means decoding the PNG
 # once per frame, which takes minutes; repeating an identical clip is instant
 # and has no seam because every frame is the same picture.
 printf "file '%s'\n" "$TMP/start.mp4" >> "$TMP/list.txt"
+if [ "$CFR" -gt 0 ]; then
+  printf "file '%s'\n" "$TMP/custom.mp4" >> "$TMP/list.txt"
+  HFR=$((HFR - CFR))
+fi
 HUNIT=100
 HK=$((HFR / HUNIT))
 HREM=$((HFR % HUNIT))

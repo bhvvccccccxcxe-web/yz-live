@@ -27,6 +27,12 @@ AMBER = (232,167,90)
 TEAL = (169,230,217)
 CAIRO_OFFSET = int(os.environ.get("CAIRO_OFFSET_SECONDS", "7200"))
 CREDIT = os.environ.get("CREDIT_TEXT", "").strip()
+# A one-off custom break is a full-screen clip in the background. While it is on
+# air the overlay draws nothing at all, so the clip is shown exactly as it was
+# made instead of carrying a ring, a countdown and a chat strip on top of it.
+# Both ends are absolute epochs; unset means there is no custom break.
+CB_START = int(os.environ.get("CUSTOM_BREAK_START", "0") or 0)
+CB_END = int(os.environ.get("CUSTOM_BREAK_END", "0") or 0)
 import json, threading, urllib.request, re as _re
 
 STATIC_BASE = os.environ.get("TRIBUTE_BASE", "https://yz-static.pages.dev")
@@ -874,6 +880,8 @@ def draw_channel_card(canvas):
         canvas.alpha_composite(lay, (x + (w - lay.width) // 2, y + dy))
 
 def build(now):
+    if CB_START and CB_END and CB_START <= int(time.time()) < CB_END:
+        return Image.new("RGBA", (W, H), (0, 0, 0, 0))
     if tribute_due():
         tf = tribute_frame()
         if tf is not None:

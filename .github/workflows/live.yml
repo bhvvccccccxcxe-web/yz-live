@@ -29,6 +29,9 @@ on:
       card_hold:
         description: 'seconds of tribute card at the head of the run; 0 = no tribute'
         default: '0'
+      custom_break:
+        description: 'true = play assets/custom-break.mp4 once at the next break instead of the held card'
+        default: 'false'
 jobs:
   stream:
     runs-on: ubuntu-latest
@@ -49,6 +52,7 @@ jobs:
       - name: Assets
         env:
           AUDIO_CHOICE: ${{ inputs.audio || 'recitation' }}
+          CUSTOM_BREAK: ${{ inputs.custom_break || 'false' }}
         run: |
           set -euo pipefail
           mkdir -p audio
@@ -73,9 +77,21 @@ jobs:
           # 60-minute cycle (50 min study + 10 min break, frame exact) and loop that
           # instead of the study clip alone. Any failure falls back to loop.mp4, so a
           # missing or bad clip can never cost a slot.
+          # A one-off custom break rides a dispatch: the clip replaces the held
+          # card at the head of the break, and the stream step blanks the overlay
+          # for exactly the length of the clip so it plays clean.
+          CUSTOM_ARG=""
+          if [ "${CUSTOM_BREAK}" = "true" ] && [ -f assets/custom-break.mp4 ]; then
+            CUSTOM_ARG="assets/custom-break.mp4"
+            echo "custom break: assets/custom-break.mp4"
+          fi
           if [ -f scene/break-start.mp4 ] && [ -f scene/break-hold.png ] && [ -f scene/break-end.mp4 ]; then
-            if bash scripts/build_cycle.sh loop1080.mp4 scene/break-start1080.mp4 scene/break-hold1080.png scene/break-end1080.mp4 cycle.mp4; then
+            if bash scripts/build_cycle.sh loop1080.mp4 scene/break-start1080.mp4 scene/break-hold1080.png scene/break-end1080.mp4 cycle.mp4 "${CUSTOM_ARG}"; then
               echo "BG=cycle.mp4" >> "$GITHUB_ENV"
+              if [ -s cycle.custom_frames ]; then
+                echo "CUSTOM_LEN=$(( $(cat cycle.custom_frames) / 10 ))" >> "$GITHUB_ENV"
+                echo "custom break on air for $(cat cycle.custom_frames) frames"
+              fi
             else
               echo "cycle build failed - streaming the study clip alone"
             fi
@@ -148,6 +164,16 @@ jobs:
           [ -n "$DUR" ] || DUR=600
           python3 -c "import importlib.util;spec=importlib.util.spec_from_file_location('g','gen.py');g=importlib.util.module_from_spec(spec);spec.loader.exec_module(g);n=g.now_local();print('encoder clock',n.strftime('%H:%M:%S'),'state',g.state_for(n))"
           BG="${BG:-loop1080.mp4}"
+          # The custom break sits at the wall-clock :50 of the hour, so its window
+          # is the next :50 plus the clip length - absolute epochs, so the overlay
+          # blanks exactly while the clip is on screen.
+          if [ -n "${CUSTOM_LEN:-}" ] && [ "${CUSTOM_LEN:-0}" -gt 0 ]; then
+            CB=$(python3 -c "import time,os;o=int(os.environ.get('CAIRO_OFFSET_SECONDS','7200'));n=int(time.time())+o;s=n+((3000-(n%3600))%3600);print(s-o, s+int(os.environ['CUSTOM_LEN'])-o)")
+            CB_S=$(echo "$CB" | cut -d' ' -f1)
+            CB_E=$(echo "$CB" | cut -d' ' -f2)
+            export CUSTOM_BREAK_START="$CB_S" CUSTOM_BREAK_END="$CB_E"
+            echo "custom break window: $CB_S -> $CB_E"
+          fi
           echo "background input: ${BG}"
           echo "streaming for ${DUR}s"
           for attempt in $(seq 1 40); do
