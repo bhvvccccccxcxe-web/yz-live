@@ -1,4 +1,11 @@
 name: live
+# The skip gate asks the API whether another live run is already streaming,
+# which needs actions:read. Without an explicit block the token cannot read
+# the runs list, the gate silently sees zero, and two encoders fight for the
+# same stream key.
+permissions:
+  actions: read
+  contents: read
 on:
   schedule:
     # 05:55 / 11:55 / 17:55 / 23:55 Cairo (UTC+2), i.e. five minutes before each
