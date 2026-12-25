@@ -178,12 +178,23 @@ jobs:
             # it from 0 - every cycle is then exactly 3600s.
             BGIN="$BG"
             PHASE=0
+            CAUDIO=""
+            [ -f cycle_audio.m4a ] && CAUDIO=cycle_audio.m4a
             if [ "$BG" = "cycle.mp4" ]; then
               PHASE=$(python3 -c "import importlib.util;spec=importlib.util.spec_from_file_location('g','gen.py');g=importlib.util.module_from_spec(spec);spec.loader.exec_module(g);print(g.phase_seconds())")
               echo "cycle phase ${PHASE}s"
               if [ "$PHASE" != "0" ]; then
                 if bash scripts/rotate_cycle.sh cycle.mp4 "$PHASE" cycle_phase.mp4; then
                   BGIN=cycle_phase.mp4
+                  # the clip's sound has to be rotated by the same phase or it
+                  # would sit at a different place in the loop than the picture
+                  if [ -f cycle_audio.m4a ]; then
+                    if ffmpeg -v error -y -i cycle_audio.m4a -filter_complex \
+                      "[0:a]atrim=start=${PHASE}:end=3600,asetpts=PTS-STARTPTS[t];[0:a]atrim=start=0:end=${PHASE},asetpts=PTS-STARTPTS[h];[t][h]concat=n=2:v=0:a=1[a]" \
+                      -map "[a]" -c:a aac -b:a 128k cycle_phase_audio.m4a; then
+                      CAUDIO=cycle_phase_audio.m4a
+                    fi
+                  fi
                 else
                   echo "rotation failed, streaming the cycle from its start"
                   PHASE=0
@@ -197,22 +208,22 @@ jobs:
             SHIFT=$(python3 -c "import importlib.util,sys;spec=importlib.util.spec_from_file_location('g','gen.py');g=importlib.util.module_from_spec(spec);spec.loader.exec_module(g);print((int(sys.argv[1])-g.phase_seconds())%3600)" "$PHASE")
             export CYCLE_SHIFT="$SHIFT"
             echo "picture lags the clock by ${SHIFT}s"
+            # The clip's sound lives on the cycle's own audio track, so it is cued
+            # by the picture's position in the file, never by the clock.
             CAUD=()
             ACHAIN="[2:a]volume=0.6,aresample=48000,aformat=channel_layouts=stereo,apad[a]"
-            if [ -s cycle.custom_frames ]; then
+            unset CUSTOM_BREAK_AT CUSTOM_BREAK_SECONDS
+            if [ -s cycle.custom_frames ] && [ -f "${CAUDIO:-}" ]; then
               read -r CB_OFF CB_LEN < cycle.custom_frames || true
-              export CUSTOM_BREAK_SECONDS=$(( CB_LEN / 10 ))
-              CB=$(python3 -c "import importlib.util;spec=importlib.util.spec_from_file_location('g','gen.py');g=importlib.util.module_from_spec(spec);spec.loader.exec_module(g);print(*g.break_window())")
-              CB_S=$(echo "$CB" | cut -d' ' -f2)
-              CB_E=$(echo "$CB" | cut -d' ' -f3)
-              AT=$((CB_S - $(date +%s)))
-              ATEND=$((CB_E - $(date +%s)))
-              if [ "$AT" -gt 0 ] && [ "$AT" -lt "$DUR" ] && [ -f assets/custom-break.mp4 ]; then
-                CAUD=(-itsoffset "$AT" -i assets/custom-break.mp4)
-                ACHAIN="[2:a]volume=volume='if(between(t,${AT},${ATEND}),0,0.6)':eval=frame,aresample=48000,aformat=channel_layouts=stereo,apad[ra];[3:a]aresample=48000,aformat=channel_layouts=stereo,volume=1.0[ca];[ra][ca]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]"
-                echo "custom break on the picture's clock at ${AT}s for $((ATEND-AT))s - its own sound, recitation muted"
+              CB_LEN_S=$(( CB_LEN / 10 ))
+              AT=$(( ((30000 + CB_OFF) / 10 - PHASE + 3600) % 3600 ))
+              if [ "$AT" -gt 0 ] && [ $(( AT + CB_LEN_S )) -lt "$DUR" ]; then
+                CAUD=(-stream_loop -1 -i "$CAUDIO")
+                ACHAIN="[2:a]volume=volume='if(between(t,${AT},$((AT+CB_LEN_S))),0,0.6)':eval=frame,aresample=48000,aformat=channel_layouts=stereo,apad[ra];[3:a]volume=1.0,aresample=48000,aformat=channel_layouts=stereo[ca];[ra][ca]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]"
+                export CUSTOM_BREAK_AT="$AT" CUSTOM_BREAK_SECONDS="$CB_LEN_S"
+                echo "custom break at t=${AT}s for ${CB_LEN_S}s - its own sound, recitation muted"
               else
-                echo "custom break not in this run (AT=${AT}s DUR=${DUR}s) - sound untouched"
+                echo "custom break not inside this run (t=${AT}s DUR=${DUR}s) - sound untouched"
               fi
             fi
             python3 gen.py $((DUR + 300)) | ffmpeg -hide_banner -loglevel warning -stats \

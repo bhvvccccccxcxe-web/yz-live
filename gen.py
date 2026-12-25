@@ -944,11 +944,20 @@ def main():
         pass
     out = sys.stdout.buffer
     duration = int(sys.argv[1]) if len(sys.argv) > 1 else 0
+    # The custom break is blanked on the encoder's own frame count, not on the
+    # clock: the pipe feeds one frame a second from t=0, so frame N is the N-th
+    # second of the picture, wherever the picture happens to be against the wall.
+    CB_AT = int(os.environ.get("CUSTOM_BREAK_AT", "0") or 0)
+    CB_LEN = int(os.environ.get("CUSTOM_BREAK_SECONDS", "0") or 0)
+    blank = Image.new("RGBA", (W, H), (0, 0, 0, 0)).tobytes()
     start = time.time()
     nxt = start
     while True:
-        fr = build(now_local())
-        data = fr.tobytes()
+        sec = int(time.time() - start)
+        if CB_AT > 0 and CB_LEN > 0 and CB_AT <= sec < CB_AT + CB_LEN:
+            data = blank
+        else:
+            data = build(now_local()).tobytes()
         while time.time() >= nxt:
             out.write(data); out.flush()
             nxt += 1.0

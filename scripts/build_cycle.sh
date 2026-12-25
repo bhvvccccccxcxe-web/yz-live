@@ -33,7 +33,7 @@ for f in "$STUDY" "$START" "$HOLD" "$END"; do
   [ -f "$f" ] || { echo "build_cycle: missing $f" >&2; exit 2; }
 done
 
-rm -f "${OUT%.mp4}.custom_frames"
+rm -f "${OUT%.mp4}.custom_frames" "${OUT%.mp4}_audio.m4a"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -102,6 +102,16 @@ if [ -n "$CUSTOM" ] && [ -f "$CUSTOM" ]; then
     CFR="$HFR"
   fi
   echo "build_cycle: custom break $CFR frames, hold covers the other $((HFR - CFR))"
+  # The clip's own sound goes onto a track that sits on the cycle's timeline, so
+  # the encoder can loop it together with the picture. Sound and picture then
+  # share one clock and cannot drift apart, whatever the machine is doing.
+  ACYCLE="${OUT%.mp4}_audio.m4a"
+  CYCLE_SECS=$(( (STUDY_FRAMES + BREAK_FRAMES) / FPS ))
+  ADELAY_MS=$(( (STUDY_FRAMES + SFR) * 1000 / FPS ))
+  ffmpeg -v error -y -f lavfi -i "anullsrc=r=48000:cl=stereo:d=${CYCLE_SECS}" -i "$CUSTOM" \
+    -filter_complex "[1:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${ADELAY_MS}:all=1[ca];[0:a][ca]amix=inputs=2:duration=first:normalize=0,atrim=0:${CYCLE_SECS}[a]" \
+    -map "[a]" -c:a aac -b:a 128k "$ACYCLE"
+  echo "build_cycle: clip sound on the cycle timeline at ${ADELAY_MS}ms -> $ACYCLE"
   # the clip starts after the break-start transition, so the overlay that draws
   # over the picture has to blank from that offset, not from the head of the break
   printf '%s %s\n' "$SFR" "$CFR" > "${OUT%.mp4}.custom_frames"
