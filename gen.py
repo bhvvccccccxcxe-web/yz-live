@@ -899,9 +899,114 @@ def in_custom_break(now):
     into = BREAK - rem
     return CB_OFFSET <= into < CB_OFFSET + CB_SECONDS
 
+# --- the reader card --------------------------------------------------------
+# A guest recitation rides a dispatch: for the first READER_CARD_SECS of the run
+# the picture is the reader's own card, so the stream says who is reciting
+# instead of showing a study scene under someone else's voice. Off unless the
+# dispatch sets it, so every ordinary run draws exactly what it drew before.
+READER_CARD_IMAGE = os.environ.get("READER_CARD_IMAGE", "").strip()
+READER_CARD_SECS = int(os.environ.get("READER_CARD_SECS", "0") or 0)
+READER_NAME = os.environ.get("READER_NAME", "").strip()
+READER_SURAH = os.environ.get("READER_SURAH", "").strip()
+READER_BADGE = os.environ.get("READER_BADGE", "قراء يلا نذاكر").strip()
+CREAM = (247, 242, 234)
+ORANGE = (217, 132, 37)
+BROWN = (107, 58, 30)
+
+def reader_due():
+    return READER_CARD_SECS > 0 and (time.time() - RUN_T0) < READER_CARD_SECS
+
+def _round_mask(size, radius):
+    m = Image.new("L", size, 0)
+    ImageDraw.Draw(m).rounded_rectangle([0, 0, size[0] - 1, size[1] - 1], radius=radius, fill=255)
+    return m
+
+def _fit_text(txt, kind, size, color, maxw):
+    """Draw the line at the biggest size that fits the column."""
+    while size > int(round(16 * S)):
+        lay = text_layer(txt, _fch(kind, size), color, direction="rtl")
+        if lay is not None and lay.width <= maxw:
+            return lay
+        size = int(round(size * 0.92))
+    return text_layer(txt, _fch(kind, size), color, direction="rtl")
+
+def reader_frame():
+    if "reader" not in _card_state:
+        try:
+            _card_state["reader"] = Image.open(READER_CARD_IMAGE).convert("RGB")
+        except Exception:
+            _card_state["reader"] = None
+    im = _card_state["reader"]
+    if im is None:
+        return None
+    fr = Image.new("RGBA", (W, H), CREAM + (255,))
+    d = ImageDraw.Draw(fr)
+    # the site's own warm paper: a soft cream wash, no hard edges
+    d.rectangle([0, int(round(H * 0.78)), W, H], fill=(242, 233, 219, 255))
+    pad = int(round(36 * S))
+    ph = H - 2 * pad
+    pw = max(1, int(round(im.width * ph / float(im.height))))
+    maxpw = int(round(W * 0.46))
+    if pw > maxpw:
+        pw = maxpw
+        ph = max(1, int(round(im.height * pw / float(im.width))))
+    px = W - pad - pw
+    py = (H - ph) // 2
+    radius = int(round(24 * S))
+    border = int(round(7 * S))
+    ring = Image.new("RGBA", (pw + 2 * border, ph + 2 * border), ORANGE + (255,))
+    fr.paste(ring, (px - border, py - border), _round_mask(ring.size, radius + border))
+    photo = im.resize((pw, ph), Image.LANCZOS)
+    fr.paste(photo, (px, py), _round_mask((pw, ph), radius))
+    # the text column sits in what is left, never under the photo
+    x = pad + int(round(12 * S))
+    colw = px - x - int(round(28 * S))
+    # badge
+    fb = _fch("bold", int(round(24 * S)))
+    bl = text_layer(READER_BADGE, fb, CREAM + (255,), direction="rtl")
+    if bl is not None:
+        bx0 = x
+        by0 = int(round(96 * S))
+        bw = bl.width + int(round(40 * S))
+        bh = bl.height + int(round(16 * S))
+        d.rounded_rectangle([bx0, by0, bx0 + bw, by0 + bh], radius=bh // 2, fill=ORANGE + (255,))
+        fr.alpha_composite(bl, (bx0 + int(round(20 * S)), by0 + int(round(8 * S))))
+        ty = by0 + bh + int(round(34 * S))
+    else:
+        ty = int(round(120 * S))
+    # name
+    if READER_NAME:
+        nl = _fit_text(READER_NAME, "bold", int(round(58 * S)), BROWN + (255,), colw)
+        if nl is not None:
+            fr.alpha_composite(nl, (x, ty))
+            ty += nl.height + int(round(18 * S))
+    # surah
+    if READER_SURAH:
+        sl = _fit_text(READER_SURAH, "reg", int(round(38 * S)), ORANGE + (255,), colw)
+        if sl is not None:
+            fr.alpha_composite(sl, (x, ty))
+            ty += sl.height + int(round(16 * S))
+    # a quiet rule and the channel line, so the card belongs to the stream
+    d.rectangle([x, ty + int(round(6 * S)), x + min(colw, int(round(150 * S))), ty + int(round(9 * S))], fill=BROWN + (120,))
+    fa = _fch("reg", int(round(20 * S)))
+    l1 = text_layer("بث المذاكرة", fa, BROWN + (175,), direction="rtl")
+    l2 = text_layer("يلا نذاكر", fa, ORANGE + (225,), direction="rtl")
+    if l1 is not None and l2 is not None:
+        yy = ty + int(round(26 * S))
+        fr.alpha_composite(l1, (x, yy))
+        dx = x + l1.width + int(round(13 * S))
+        mid = yy + l1.height // 2
+        d.ellipse([dx, mid - int(round(2 * S)), dx + int(round(5 * S)), mid + int(round(2 * S))], fill=ORANGE + (225,))
+        fr.alpha_composite(l2, (dx + int(round(18 * S)), yy))
+    return fr
+
 def build(now):
     if in_custom_break(now):
         return Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    if reader_due():
+        rf = reader_frame()
+        if rf is not None:
+            return rf
     if tribute_due():
         tf = tribute_frame()
         if tf is not None:

@@ -32,6 +32,9 @@ on:
       custom_break:
         description: 'true = play assets/custom-break.mp4 once at the next break instead of the held card'
         default: 'false'
+      reader_intro:
+        description: 'true = open the run with the guest reader card and his recitation, then the usual bed'
+        default: 'false'
 jobs:
   stream:
     runs-on: ubuntu-latest
@@ -53,6 +56,7 @@ jobs:
         env:
           AUDIO_CHOICE: ${{ inputs.audio || 'recitation' }}
           CUSTOM_BREAK: ${{ inputs.custom_break || 'false' }}
+          READER_INTRO: ${{ inputs.reader_intro || 'false' }}
         run: |
           set -euo pipefail
           mkdir -p audio
@@ -70,6 +74,23 @@ jobs:
             echo "AUDIO=audio/recitation.mp3" >> "$GITHUB_ENV"
             echo "CREDIT_TEXT=$(cat audio/credit.txt)" >> "$GITHUB_ENV"
             echo "recitation credit: $(cat audio/credit.txt)"
+            # A guest recitation opens the run: his surah first, the usual bed
+            # straight after, in one file, so the stream returns to the regular
+            # reciter by itself and never needs a second restart. His file is
+            # re-encoded to the bed's own parameters so the join is a stream
+            # copy and costs seconds, not minutes.
+            if [ "${READER_INTRO}" = "true" ] && [ -f assets/omar-rabie-maryam.mp3 ]; then
+              ffmpeg -hide_banner -loglevel error -y -i assets/omar-rabie-maryam.mp3                 -ar 44100 -ac 2 -c:a libmp3lame -b:a 320k /tmp/reader.mp3
+              printf "file '/tmp/reader.mp3'\nfile '%s/audio/recitation.mp3'\n" "$PWD" > /tmp/reader_list.txt
+              ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i /tmp/reader_list.txt -c copy audio/recitation-intro.mp3
+              RDUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/reader.mp3)
+              echo "reader intro: ${RDUR}s of عمر ربيع, then the usual bed"
+              echo "AUDIO=audio/recitation-intro.mp3" >> "$GITHUB_ENV"
+              echo "READER_CARD_IMAGE=assets/omar-rabie.jpg" >> "$GITHUB_ENV"
+              echo "READER_CARD_SECS=634" >> "$GITHUB_ENV"
+              echo "READER_NAME=القارئ عمر ربيع" >> "$GITHUB_ENV"
+              echo "READER_SURAH=سورة مريم" >> "$GITHUB_ENV"
+            fi
           fi
           ls -la audio
           du -sh audio
