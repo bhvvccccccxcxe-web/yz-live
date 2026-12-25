@@ -167,7 +167,7 @@ jobs:
           # is the next :50 plus the clip length - absolute epochs, so the overlay
           # blanks exactly while the clip is on screen.
           if [ -s cycle.custom_frames ]; then
-            read -r CB_OFF CB_LEN < cycle.custom_frames
+            read -r CB_OFF CB_LEN < cycle.custom_frames || true
             CB=$(python3 -c "import time,os,sys;o=int(os.environ.get('CAIRO_OFFSET_SECONDS','7200'));n=int(time.time())+o;b=n+((3000-(n%3600))%3600);s=b+int(sys.argv[1])/10.0;print(int(s-o), int(s-o+int(sys.argv[2])/10.0))" "$CB_OFF" "$CB_LEN")
             CB_S=$(echo "$CB" | cut -d' ' -f1)
             CB_E=$(echo "$CB" | cut -d' ' -f2)
