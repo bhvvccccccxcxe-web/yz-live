@@ -220,12 +220,22 @@ jobs:
               if [ "$AT" -gt 0 ] && [ $(( AT + CB_LEN_S )) -lt "$DUR" ]; then
                 CAUD=(-stream_loop -1 -i "$CAUDIO")
                 ACHAIN="[2:a]volume=volume='if(between(t,${AT},$((AT+CB_LEN_S))),0,0.6)':eval=frame,aresample=48000,aformat=channel_layouts=stereo,apad[ra];[3:a]volume=1.0,aresample=48000,aformat=channel_layouts=stereo[ca];[ra][ca]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]"
-                export CUSTOM_BREAK_AT="$AT" CUSTOM_BREAK_SECONDS="$CB_LEN_S"
+                CB_AT_S="$AT"; CB_LEN_S2="$CB_LEN_S"
                 echo "custom break at t=${AT}s for ${CB_LEN_S}s - its own sound, recitation muted"
               else
                 echo "custom break not inside this run (t=${AT}s DUR=${DUR}s) - sound untouched"
               fi
             fi
+            # The overlay is hidden on ffmpeg's own timeline, not on gen.py's
+            # clock: the picture position is what decides when the clip is on
+            # screen, so a slow encoder can no longer slide the blanking window
+            # off the clip and leave the break card drawn over it.
+            OVEN=""
+            if [ -n "${CB_AT_S:-}" ] && [ -n "${CB_LEN_S2:-}" ]; then
+              OVEN=":enable='not(between(t,${CB_AT_S},$((CB_AT_S + CB_LEN_S2))))'"
+              echo "overlay hidden on the picture timeline from t=${CB_AT_S}s to $((CB_AT_S + CB_LEN_S2))s"
+            fi
+            VCHAIN="[0:v]fps=30,scale=1920:1080:flags=lanczos,format=rgba[bg];[1:v]fps=1[ov];[bg][ov]overlay=0:0:format=auto:shortest=0${OVEN},format=yuv420p[v]"
             python3 gen.py $((DUR + 300)) | ffmpeg -hide_banner -loglevel warning -stats \
               -re -stream_loop -1 -i "${BGIN}" \
               -f rawvideo -pix_fmt rgba -s 1920x1080 -r 1 -i pipe:0 \
