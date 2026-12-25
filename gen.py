@@ -31,8 +31,9 @@ CREDIT = os.environ.get("CREDIT_TEXT", "").strip()
 # air the overlay draws nothing at all, so the clip is shown exactly as it was
 # made instead of carrying a ring, a countdown and a chat strip on top of it.
 # Both ends are absolute epochs; unset means there is no custom break.
-CB_START = int(os.environ.get("CUSTOM_BREAK_START", "0") or 0)
-CB_END = int(os.environ.get("CUSTOM_BREAK_END", "0") or 0)
+CYCLE_SHIFT = int(os.environ.get("CYCLE_SHIFT", "0") or 0)
+CB_SECONDS = int(os.environ.get("CUSTOM_BREAK_SECONDS", "0") or 0)
+CB_OFFSET = 8   # the break-start transition, in seconds, before the clip
 import json, threading, urllib.request, re as _re
 
 STATIC_BASE = os.environ.get("TRIBUTE_BASE", "https://yz-static.pages.dev")
@@ -364,12 +365,12 @@ def phase_seconds(now=None, cycle=3600):
     d = now.replace(hour=10, minute=0, second=0, microsecond=0)
     if now < d:
         d -= datetime.timedelta(days=1)
-    return int((now - d).total_seconds()) % cycle
+    return (int((now - d).total_seconds()) + CYCLE_SHIFT) % cycle
 
 def state_for(now):
     d = now.replace(hour=10, minute=0, second=0, microsecond=0)
     if now < d: d -= datetime.timedelta(days=1)
-    elapsed = int((now - d).total_seconds())
+    elapsed = int((now - d).total_seconds()) + CYCLE_SHIFT
     idx = elapsed % CYCLE
     rnd = elapsed // CYCLE + 1
     if idx < STUDY: return "study", STUDY - idx, rnd
@@ -879,8 +880,27 @@ def draw_channel_card(canvas):
             continue
         canvas.alpha_composite(lay, (x + (w - lay.width) // 2, y + dy))
 
+def break_window(now=None):
+    # (break start, clip start, clip end) in epoch seconds, on the picture's own
+    # clock. The encoder cues the clip's sound from this, so sound and picture
+    # cannot land in different places even when the background file is rotated.
+    now = now or now_local()
+    st, rem, rnd = state_for(now)
+    e = int(time.time())
+    start = e + rem if st == "study" else e - (BREAK - rem)
+    return start, start + CB_OFFSET, start + CB_OFFSET + CB_SECONDS
+
+def in_custom_break(now):
+    if CB_SECONDS <= 0:
+        return False
+    st, rem, rnd = state_for(now)
+    if st != "break":
+        return False
+    into = BREAK - rem
+    return CB_OFFSET <= into < CB_OFFSET + CB_SECONDS
+
 def build(now):
-    if CB_START and CB_END and CB_START <= int(time.time()) < CB_END:
+    if in_custom_break(now):
         return Image.new("RGBA", (W, H), (0, 0, 0, 0))
     if tribute_due():
         tf = tribute_frame()

@@ -177,6 +177,7 @@ jobs:
             # become a short tail loop. Rotate the file once instead, then loop
             # it from 0 - every cycle is then exactly 3600s.
             BGIN="$BG"
+            PHASE=0
             if [ "$BG" = "cycle.mp4" ]; then
               PHASE=$(python3 -c "import importlib.util;spec=importlib.util.spec_from_file_location('g','gen.py');g=importlib.util.module_from_spec(spec);spec.loader.exec_module(g);print(g.phase_seconds())")
               echo "cycle phase ${PHASE}s"
@@ -185,24 +186,33 @@ jobs:
                   BGIN=cycle_phase.mp4
                 else
                   echo "rotation failed, streaming the cycle from its start"
+                  PHASE=0
                 fi
               fi
             fi
+            # The rotation takes real time, so the picture does not start on the
+            # phase the clock had when we asked for it. Measure the gap and hand
+            # it to gen.py: the timer, the break card and the clip's window are
+            # all drawn from the picture's own position, never from the clock.
+            SHIFT=$(python3 -c "import importlib.util,sys;spec=importlib.util.spec_from_file_location('g','gen.py');g=importlib.util.module_from_spec(spec);spec.loader.exec_module(g);print((int(sys.argv[1])-g.phase_seconds())%3600)" "$PHASE")
+            export CYCLE_SHIFT="$SHIFT"
+            echo "picture lags the clock by ${SHIFT}s"
             CAUD=()
             ACHAIN="[2:a]volume=0.6,aresample=48000,aformat=channel_layouts=stereo,apad[a]"
-            unset CUSTOM_BREAK_START CUSTOM_BREAK_END
             if [ -s cycle.custom_frames ]; then
               read -r CB_OFF CB_LEN < cycle.custom_frames || true
-              CB=$(python3 -c "import time,os,sys;o=int(os.environ.get('CAIRO_OFFSET_SECONDS','7200'));n=int(time.time())+o;b=n+((3000-(n%3600))%3600);s=b+int(sys.argv[1])/10.0;print(int(s-o), int(s-o+int(sys.argv[2])/10.0))" "$CB_OFF" "$CB_LEN")
-              CB_S=$(echo "$CB" | cut -d' ' -f1)
-              CB_E=$(echo "$CB" | cut -d' ' -f2)
+              export CUSTOM_BREAK_SECONDS=$(( CB_LEN / 10 ))
+              CB=$(python3 -c "import importlib.util;spec=importlib.util.spec_from_file_location('g','gen.py');g=importlib.util.module_from_spec(spec);spec.loader.exec_module(g);print(*g.break_window())")
+              CB_S=$(echo "$CB" | cut -d' ' -f2)
+              CB_E=$(echo "$CB" | cut -d' ' -f3)
               AT=$((CB_S - $(date +%s)))
               ATEND=$((CB_E - $(date +%s)))
               if [ "$AT" -gt 0 ] && [ "$AT" -lt "$DUR" ] && [ -f assets/custom-break.mp4 ]; then
                 CAUD=(-itsoffset "$AT" -i assets/custom-break.mp4)
                 ACHAIN="[2:a]volume=volume='if(between(t,${AT},${ATEND}),0,0.6)':eval=frame,aresample=48000,aformat=channel_layouts=stereo,apad[ra];[3:a]aresample=48000,aformat=channel_layouts=stereo,volume=1.0[ca];[ra][ca]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]"
-                export CUSTOM_BREAK_START="$CB_S" CUSTOM_BREAK_END="$CB_E"
-                echo "custom break at ${AT}s for $((ATEND-AT))s - its own sound, recitation muted"
+                echo "custom break on the picture's clock at ${AT}s for $((ATEND-AT))s - its own sound, recitation muted"
+              else
+                echo "custom break not in this run (AT=${AT}s DUR=${DUR}s) - sound untouched"
               fi
             fi
             python3 gen.py $((DUR + 300)) | ffmpeg -hide_banner -loglevel warning -stats \
