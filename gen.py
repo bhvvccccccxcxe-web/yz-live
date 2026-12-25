@@ -664,10 +664,10 @@ CHANNEL_HANDLE = os.environ.get("CHANNEL_HANDLE", "@YallaZaker1")
 # live chat the same way a viewer does: the page's own continuation, then the
 # youtubei live_chat endpoint. Polled every couple of minutes, never per frame.
 VIDEO_ID = os.environ.get("VIDEO_ID", "ITNm4Z1yQ4A")
-CHAT_POLL_SECS = int(os.environ.get("CHAT_POLL_SECS", "150"))
+CHAT_POLL_SECS = int(os.environ.get("CHAT_POLL_SECS", "45"))
 _UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
        "(KHTML, like Gecko) Chrome/120.0 Safari/537.36")
-_CHAT = {"rank": [], "at": 0.0}
+_CHAT = {"rank": [], "at": 0.0, "first": {}, "last": {}, "new": []}
 _CHAT_LOCK = threading.Lock()
 
 def clean_name(raw):
@@ -750,18 +750,29 @@ def _chat_poll():
             d = json.loads(_chat_get("https://www.youtube.com/youtubei/v1/live_chat/get_live_chat?key=" + key, body))
             msgs = []
             _chat_walk(d, msgs)
+            now_ts = time.time()
+            fresh = []
             for mid, nm in msgs:
                 if mid and mid in seen:
                     continue
                 if mid:
                     seen.add(mid)
                 nm2 = clean_name(nm)
-                if nm2 and nm2.lower() != clean_name(CHANNEL_HANDLE).lower():
-                    counts[nm2] = counts.get(nm2, 0) + 1
+                if not nm2 or _is_admin(nm2):
+                    continue
+                counts[nm2] = counts.get(nm2, 0) + 1
+                if nm2 not in _CHAT["first"]:
+                    _CHAT["first"][nm2] = now_ts
+                    if _name_quality(nm2) >= 1:
+                        fresh.append(nm2)
+                _CHAT["last"][nm2] = now_ts
             top = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:5]
             with _CHAT_LOCK:
                 _CHAT["rank"] = top
-                _CHAT["at"] = time.time()
+                _CHAT["at"] = now_ts
+                if fresh:
+                    _CHAT["new"].extend((n, now_ts) for n in fresh)
+                    _CHAT["new"] = _CHAT["new"][-12:]
             s2 = json.dumps(d, ensure_ascii=False)
             c2 = _re.search(r'"continuation":"([^"]{20,})"', s2)
             if c2:
@@ -880,6 +891,8 @@ def build(now):
         fr.alpha_composite(lay, (int(round(46 * S)), int(round(658 * S))))
     draw_channel_card(fr)
     draw_chat_strip(fr)
+    draw_chat_side(fr)
+    draw_welcome(fr)
     return fr
 
 def main():
@@ -903,6 +916,103 @@ def main():
             nxt += 1.0
         if duration and time.time() - start >= duration: break
         time.sleep(max(0.0, min(0.25, nxt - time.time())))
+
+# ---- side list: who has been here longest, and a welcome for new names ------
+# YouTube never says who is watching, only who writes. So presence is measured
+# from the chat: a name is "here" while it has written inside PRESENT_WINDOW,
+# and its stay starts at its first message. A viewer who never writes is
+# invisible to this, and the picture must not pretend otherwise.
+PRESENT_WINDOW = int(os.environ.get("CHAT_PRESENT_SECS", "900"))
+WELCOME_SECS = int(os.environ.get("CHAT_WELCOME_SECS", "25"))
+SIDE_MAX = int(os.environ.get("CHAT_SIDE_MAX", "6"))
+_ADMIN = [clean_name(x).lower() for x in os.environ.get(
+    "CHAT_ADMIN", "k11mal80029,k11mal8,احمد محمود,ahmed mahmoud,yallazaker1").split(",") if x.strip()]
+
+def _is_admin(nm):
+    n = (nm or "").strip().lower()
+    if not n:
+        return True
+    if n == clean_name(CHANNEL_HANDLE).lower():
+        return True
+    return any(n == a or (a and n.startswith(a)) for a in _ADMIN)
+
+def _name_quality(nm):
+    """2 = reads like a person, 1 = plain word, 0 = handle or random letters."""
+    if not nm:
+        return 0
+    if any(ch.isdigit() for ch in nm) or "_" in nm or "." in nm:
+        return 0
+    letters = [c for c in nm if c.isalpha()]
+    if len(letters) < 3:
+        return 0
+    if any("\u0600" <= ch <= "\u06ff" for ch in nm):
+        return 2
+    words = nm.split()
+    if len(words) >= 2 and all(w[:1].isupper() for w in words):
+        return 2
+    if nm[:1].isupper() and nm[1:].islower() and len(nm) >= 4:
+        return 2
+    return 1
+
+def _shadowed(canvas, lay, x, y, alpha=180):
+    if lay is None:
+        return
+    sh = Image.new("RGBA", lay.size, (0, 0, 0, 0))
+    sh.putalpha(lay.getchannel("A"))
+    sh = sh.point(lambda v: int(v * alpha / 255))
+    for dx, dy in ((2, 3), (-2, 3), (0, 4)):
+        canvas.alpha_composite(sh, (x + int(round(dx * S / 1.5)), y + int(round(dy * S / 1.5))))
+    canvas.alpha_composite(lay, (x, y))
+
+def chat_side_names(now_ts=None):
+    now_ts = now_ts if now_ts is not None else time.time()
+    with _CHAT_LOCK:
+        first = dict(_CHAT["first"]); last = dict(_CHAT["last"])
+    here = [(n, first.get(n, now_ts)) for n, t in last.items() if now_ts - t <= PRESENT_WINDOW and not _is_admin(n)]
+    # longest stay first; names that read like handles drop to the end
+    here.sort(key=lambda kv: (0 if _name_quality(kv[0]) >= 1 else 1, kv[1]))
+    people = [n for n, _ in here if _name_quality(n) >= 2]
+    if len(people) >= 4:
+        here = [(n, t) for n, t in here if _name_quality(n) >= 1]
+    return [n for n, _ in here][:SIDE_MAX]
+
+def draw_chat_side(canvas):
+    """Names only, no panel: cream text with a soft shadow down the right edge."""
+    if os.environ.get("CHAT_SIDE", "1") != "1":
+        return
+    names = chat_side_names()
+    if not names:
+        return
+    x_right = W - int(round(40 * S))
+    y = int(round(200 * S))
+    gap = int(round(35 * S))
+    f_ar = _fch("bold", int(round(18 * S)))
+    f_la = _fch("latin", int(round(18 * S)))
+    for nm in names:
+        arabic = any("\u0600" <= ch <= "\u06ff" for ch in nm)
+        lay = text_layer(nm, (f_ar if arabic else f_la), (247, 238, 226, 205),
+                         direction=("rtl" if arabic else "ltr"))
+        if lay is None:
+            continue
+        _shadowed(canvas, lay, x_right - lay.width, y)
+        y += gap
+
+def draw_welcome(canvas):
+    """The newest first-time name, for a few seconds."""
+    if os.environ.get("CHAT_WELCOME", "1") != "1":
+        return
+    with _CHAT_LOCK:
+        new = list(_CHAT["new"])
+    if not new:
+        return
+    name, ts = new[-1]
+    if time.time() - ts > WELCOME_SECS:
+        return
+    lay = text_layer("أهلاً وسهلاً " + name, _fch("bold", int(round(20 * S))),
+                     (255, 217, 160, 235), direction="rtl")
+    if lay is None:
+        return
+    _shadowed(canvas, lay, int(round(31 * S)), int(round(69 * S)))
 
 def draw_chat_strip(canvas):
     """Top strip: the day's most active chatters. Off by default until the
