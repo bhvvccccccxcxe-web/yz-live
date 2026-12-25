@@ -80,16 +80,19 @@ jobs:
             # re-encoded to the bed's own parameters so the join is a stream
             # copy and costs seconds, not minutes.
             if [ "${READER_INTRO}" = "true" ] && [ -f assets/omar-rabie-maryam.mp3 ]; then
-              ffmpeg -hide_banner -loglevel error -y -i assets/omar-rabie-maryam.mp3                 -ar 44100 -ac 2 -c:a libmp3lame -b:a 320k /tmp/reader.mp3
-              printf "file '/tmp/reader.mp3'\nfile '%s/audio/recitation.mp3'\n" "$PWD" > /tmp/reader_list.txt
-              ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i /tmp/reader_list.txt -c copy audio/recitation-intro.mp3
-              RDUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/reader.mp3)
-              echo "reader intro: ${RDUR}s of عمر ربيع, then the usual bed"
-              echo "AUDIO=audio/recitation-intro.mp3" >> "$GITHUB_ENV"
-              echo "READER_CARD_IMAGE=assets/omar-rabie.jpg" >> "$GITHUB_ENV"
-              echo "READER_CARD_SECS=634" >> "$GITHUB_ENV"
-              echo "READER_NAME=القارئ عمر ربيع" >> "$GITHUB_ENV"
-              echo "READER_SURAH=سورة مريم" >> "$GITHUB_ENV"
+              # A failed intro build must never cost the slot: the plain bed is
+              # already built, so a failure here only drops the guest card.
+              if ffmpeg -hide_banner -loglevel error -y -i assets/omar-rabie-maryam.mp3 -ar 44100 -ac 2 -c:a libmp3lame -b:a 320k /tmp/reader.mp3 && printf "file '/tmp/reader.mp3'\nfile '%s/audio/recitation.mp3'\n" "$PWD" > /tmp/reader_list.txt && ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i /tmp/reader_list.txt -c copy audio/recitation-intro.mp3 && [ -s audio/recitation-intro.mp3 ]; then
+                RDUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/reader.mp3)
+                echo "reader intro: ${RDUR}s of عمر ربيع, then the usual bed"
+                echo "AUDIO=audio/recitation-intro.mp3" >> "$GITHUB_ENV"
+                echo "READER_CARD_IMAGE=assets/omar-rabie.jpg" >> "$GITHUB_ENV"
+                echo "READER_CARD_SECS=634" >> "$GITHUB_ENV"
+                echo "READER_NAME=القارئ عمر ربيع" >> "$GITHUB_ENV"
+                echo "READER_SURAH=سورة مريم" >> "$GITHUB_ENV"
+              else
+                echo "reader intro build failed - keeping the plain bed"
+              fi
             fi
           fi
           ls -la audio
