@@ -102,21 +102,38 @@ jobs:
       # streaming, and a second encoder on the same stream key fights the first.
       # Only scheduled fires are gated - a manual dispatch is how a handover is
       # done on purpose, so it must still be able to overlap.
+      #
+      # A run that is on its way out (every run stops just before a boundary)
+      # should not cost us the break, so instead of skipping outright the fire
+      # waits for the key: up to ten minutes, then it skips as before.
       - name: Skip if a run is already streaming
+        id: gate
         if: github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
-          LIST=$(curl -s -H "Authorization: Bearer ${GH_TOKEN}" "https://api.github.com/repos/${{ github.repository }}/actions/runs?status=in_progress&per_page=30") || LIST=""
-          OTHERS=$(printf '%s' "$LIST" | python3 -c "import json,os,sys;me=int(os.environ.get('GITHUB_RUN_ID','0'));d=json.load(sys.stdin);print(sum(1 for r in d.get('workflow_runs',[]) if r.get('id')!=me and r.get('name')=='live'))" 2>/dev/null || echo 0)
-          echo "other in-progress live runs: ${OTHERS:-0}"
-          if [ "${OTHERS:-0}" -gt 0 ]; then
-            echo "another live run is already streaming - skipping this scheduled fire"
-            exit 0
-          fi
+          others() {
+            curl -s -H "Authorization: Bearer ${GH_TOKEN}" "https://api.github.com/repos/${{ github.repository }}/actions/runs?status=in_progress&per_page=30" \
+              | python3 -c "import json,os,sys;me=int(os.environ.get('GITHUB_RUN_ID','0'));d=json.load(sys.stdin);print(sum(1 for r in d.get('workflow_runs',[]) if r.get('id')!=me and r.get('name')=='live'))" 2>/dev/null || echo 0
+          }
+          N=$(others)
+          echo "other in-progress live runs: ${N:-0}"
+          [ "${N:-0}" -eq 0 ] && exit 0
+          for i in $(seq 1 40); do
+            sleep 15
+            N=$(others)
+            echo "waited $((i * 15))s: other in-progress live runs: ${N:-0}"
+            if [ "${N:-0}" -eq 0 ]; then
+              echo "the other run has finished - streaming now"
+              exit 0
+            fi
+          done
+          echo "another live run is still streaming after ten minutes - skipping this fire"
+          echo "skip=true" >> "$GITHUB_OUTPUT"
 
       - name: Stream
+        if: steps.gate.outputs.skip != 'true'
         env:
           YT_KEY: ${{ secrets.YT_KEY }}
           TRIBUTE_BLOCK_SECS: ${{ inputs.card_hold || '0' }}
