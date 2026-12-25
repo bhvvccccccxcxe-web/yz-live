@@ -163,17 +163,10 @@ jobs:
           [ -n "$DUR" ] || DUR=600
           python3 -c "import importlib.util;spec=importlib.util.spec_from_file_location('g','gen.py');g=importlib.util.module_from_spec(spec);spec.loader.exec_module(g);n=g.now_local();print('encoder clock',n.strftime('%H:%M:%S'),'state',g.state_for(n))"
           BG="${BG:-loop1080.mp4}"
-          # The custom break sits at the wall-clock :50 of the hour, so its window
-          # is the next :50 plus the clip length - absolute epochs, so the overlay
-          # blanks exactly while the clip is on screen.
-          if [ -s cycle.custom_frames ]; then
-            read -r CB_OFF CB_LEN < cycle.custom_frames || true
-            CB=$(python3 -c "import time,os,sys;o=int(os.environ.get('CAIRO_OFFSET_SECONDS','7200'));n=int(time.time())+o;b=n+((3000-(n%3600))%3600);s=b+int(sys.argv[1])/10.0;print(int(s-o), int(s-o+int(sys.argv[2])/10.0))" "$CB_OFF" "$CB_LEN")
-            CB_S=$(echo "$CB" | cut -d' ' -f1)
-            CB_E=$(echo "$CB" | cut -d' ' -f2)
-            export CUSTOM_BREAK_START="$CB_S" CUSTOM_BREAK_END="$CB_E"
-            echo "custom break window: $CB_S -> $CB_E"
-          fi
+          # The custom break sits at the wall-clock :50 of the hour. While it is on
+          # screen the clip owns the sound too: the recitation is muted for exactly
+          # that window and the clip's own track plays at full level.
+          VCHAIN="[0:v]fps=30,scale=1920:1080:flags=lanczos,format=rgba[bg];[1:v]fps=1[ov];[bg][ov]overlay=0:0:format=auto:shortest=0,format=yuv420p[v]"
           echo "background input: ${BG}"
           echo "streaming for ${DUR}s"
           for attempt in $(seq 1 40); do
@@ -195,11 +188,29 @@ jobs:
                 fi
               fi
             fi
+            CAUD=()
+            ACHAIN="[2:a]volume=0.6,aresample=48000,aformat=channel_layouts=stereo,apad[a]"
+            unset CUSTOM_BREAK_START CUSTOM_BREAK_END
+            if [ -s cycle.custom_frames ]; then
+              read -r CB_OFF CB_LEN < cycle.custom_frames || true
+              CB=$(python3 -c "import time,os,sys;o=int(os.environ.get('CAIRO_OFFSET_SECONDS','7200'));n=int(time.time())+o;b=n+((3000-(n%3600))%3600);s=b+int(sys.argv[1])/10.0;print(int(s-o), int(s-o+int(sys.argv[2])/10.0))" "$CB_OFF" "$CB_LEN")
+              CB_S=$(echo "$CB" | cut -d' ' -f1)
+              CB_E=$(echo "$CB" | cut -d' ' -f2)
+              AT=$((CB_S - $(date +%s)))
+              ATEND=$((CB_E - $(date +%s)))
+              if [ "$AT" -gt 0 ] && [ "$AT" -lt "$DUR" ] && [ -f assets/custom-break.mp4 ]; then
+                CAUD=(-itsoffset "$AT" -i assets/custom-break.mp4)
+                ACHAIN="[2:a]volume=volume='if(between(t,${AT},${ATEND}),0,0.6)':eval=frame,aresample=48000,aformat=channel_layouts=stereo,apad[ra];[3:a]aresample=48000,aformat=channel_layouts=stereo,volume=1.0[ca];[ra][ca]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]"
+                export CUSTOM_BREAK_START="$CB_S" CUSTOM_BREAK_END="$CB_E"
+                echo "custom break at ${AT}s for $((ATEND-AT))s - its own sound, recitation muted"
+              fi
+            fi
             python3 gen.py $((DUR + 300)) | ffmpeg -hide_banner -loglevel warning -stats \
               -re -stream_loop -1 -i "${BGIN}" \
               -f rawvideo -pix_fmt rgba -s 1920x1080 -r 1 -i pipe:0 \
               -re -stream_loop -1 -i "${AUDIO:-audio/recitation.mp3}" \
-              -filter_complex "[0:v]fps=30,scale=1920:1080:flags=lanczos,format=rgba[bg];[1:v]fps=1[ov];[bg][ov]overlay=0:0:format=auto:shortest=0,format=yuv420p[v];[2:a]volume=0.6,aresample=48000,aformat=channel_layouts=stereo,apad[a]" \
+              ${CAUD[@]+"${CAUD[@]}"} \
+              -filter_complex "${VCHAIN};${ACHAIN}" \
               -map "[v]" -map "[a]" -r 30 -c:v libx264 -preset veryfast -profile:v high -level 4.1 -pix_fmt yuv420p -g 60 -keyint_min 30 -sc_threshold 0 \
               -b:v 6000k -maxrate 6600k -bufsize 12000k \
               -c:a aac -b:a 128k -ar 48000 -ac 2 \
