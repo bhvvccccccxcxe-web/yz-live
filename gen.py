@@ -671,11 +671,21 @@ _CHAT = {"rank": [], "at": 0.0, "first": {}, "last": {}, "new": []}
 _CHAT_LOCK = threading.Lock()
 
 def clean_name(raw):
-    """Names only, never handles: drop @, trailing digits and separators."""
+    """Names only, never handles: drop @, YouTube's auto-handle tail, digits."""
     if not raw:
         return ""
     t = raw.strip().lstrip("@")
-    t = _re.sub(r"[\d_\-\.]+\s*$", "", t).strip()
+    # YouTube builds handles as <name>-<junk>: -q1d, -ظ5ذ, _ghgjggg. The junk
+    # tail is what put tofu boxes on screen, because the Arabic face has no
+    # hyphen. Strip it, twice, in case a name was already odd.
+    for _ in range(2):
+        t2 = _re.sub(r"[-_.][^\s]{2,8}$", "", t).strip()
+        if t2 == t:
+            break
+        t = t2
+    t = _re.sub(r"\d+[A-Za-z\u0600-\u06ff]?$", "", t).strip()
+    t = _re.sub(r"[-_.\s]+$", "", t).strip()
+    t = _re.sub(r"[-_]+", " ", t).strip()
     if not t or t.isdigit():
         return ""
     return t[:22]
@@ -970,7 +980,7 @@ def chat_side_names(now_ts=None):
         first = dict(_CHAT["first"]); last = dict(_CHAT["last"])
     here = [(n, first.get(n, now_ts)) for n, t in last.items() if now_ts - t <= PRESENT_WINDOW and not _is_admin(n)]
     # longest stay first; names that read like handles drop to the end
-    here.sort(key=lambda kv: (0 if _name_quality(kv[0]) >= 1 else 1, kv[1]))
+    here.sort(key=lambda kv: (-_name_quality(kv[0]), kv[1]))
     people = [n for n, _ in here if _name_quality(n) >= 2]
     if len(people) >= 4:
         here = [(n, t) for n, t in here if _name_quality(n) >= 1]
