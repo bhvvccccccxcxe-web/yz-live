@@ -56,13 +56,13 @@ echo "pushed $(git rev-parse --short HEAD)"
 NOW=$(date +%s)
 if [ -n "$END_AT" ]; then
   END=$(python3 -c "
-import datetime,time,os
+import datetime,time,sys
 o=7200
 n=datetime.datetime.utcfromtimestamp(time.time()+o)
-h,m=os.environ['END_AT'].split(':')
+h,m=sys.argv[1].split(':')
 t=n.replace(hour=int(h),minute=int(m),second=0,microsecond=0)
 if t<=n: t+=datetime.timedelta(days=1)
-print(int(t.timestamp())-o)")
+print(int(t.timestamp())-o)" "$END_AT")
 else
   END=$((NOW+2400))
 fi
