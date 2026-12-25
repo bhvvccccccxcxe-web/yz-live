@@ -1,5 +1,5 @@
 import sys, os, time, datetime
-from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageChops
 
 AR = "٠١٢٣٤٥٦٧٨٩"
 def ar(n): return "".join(AR[int(c)] for c in str(n))
@@ -977,25 +977,59 @@ def chat_side_names(now_ts=None):
     return [n for n, _ in here][:SIDE_MAX]
 
 def draw_chat_side(canvas):
-    """Names only, no panel: cream text with a soft shadow down the right edge."""
+    """Names only, no panel: a slow vertical ticker down the right edge.
+
+    The band is a fixed window; names drift upward, wrap, and fade out at the
+    top and bottom so nothing pops. Cream text with a soft shadow, so it reads
+    on the wall, the lamp or the notes without a box behind it.
+    """
     if os.environ.get("CHAT_SIDE", "1") != "1":
         return
     names = chat_side_names()
     if not names:
         return
     x_right = W - int(round(40 * S))
-    y = int(round(200 * S))
-    gap = int(round(35 * S))
-    f_ar = _fch("bold", int(round(18 * S)))
-    f_la = _fch("latin", int(round(18 * S)))
-    for nm in names:
+    band_top = int(round(160 * S))
+    gap = int(round(34 * S))
+    # never taller than the list itself, or the loop would show a name twice
+    band_h = min(int(round(270 * S)), max(2, len(names) - 1) * gap + int(round(30 * S)))
+    speed = float(os.environ.get("CHAT_SIDE_SPEED", "16"))   # pixels per second
+    f_ar = _fch("reg", int(round(20 * S)))
+    f_la = _fch("latin", int(round(19 * S)))
+
+    band = Image.new("RGBA", (W, band_h), (0, 0, 0, 0))
+    total = gap * len(names)
+    shift = (time.time() * speed) % total
+    rows = []
+    for i, nm in enumerate(names):
         arabic = any("\u0600" <= ch <= "\u06ff" for ch in nm)
-        lay = text_layer(nm, (f_ar if arabic else f_la), (247, 238, 226, 205),
+        lay = text_layer(nm, (f_ar if arabic else f_la), (247, 238, 226, 215),
                          direction=("rtl" if arabic else "ltr"))
         if lay is None:
             continue
-        _shadowed(canvas, lay, x_right - lay.width, y)
-        y += gap
+        rows.append(lay)
+    if not rows:
+        return
+    for i, lay in enumerate(rows):
+        for wrap in (0, total):
+            y = i * gap - shift + wrap
+            if y < -gap or y > band_h:
+                continue
+            x = x_right - lay.width
+            _shadowed(band, lay, x, int(round(y)), alpha=190)
+    # fade the ends so names slide in and out instead of jumping
+    fade = min(int(round(46 * S)), max(12, band_h // 4))
+    mask = Image.new("L", (1, band_h), 255)
+    px = mask.load()
+    for y in range(band_h):
+        v = 255
+        if y < fade:
+            v = int(255 * y / float(fade))
+        elif y > band_h - fade:
+            v = int(255 * (band_h - y) / float(fade))
+        px[0, y] = max(0, min(255, v))
+    band.putalpha(ImageChops.multiply(band.getchannel("A"), mask.resize(band.size)))
+    canvas.alpha_composite(band, (0, band_top))
 
 def draw_welcome(canvas):
     """The newest first-time name, for a few seconds."""
