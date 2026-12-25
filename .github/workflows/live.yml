@@ -8,11 +8,13 @@ permissions:
   contents: read
 on:
   schedule:
-    # 05:55 / 11:55 / 17:55 / 23:55 Cairo (UTC+2), i.e. five minutes before each
-    # six-hour boundary. scripts/slot.py streams until seven minutes before the
-    # next boundary, so the break is about four to five minutes and the next
-    # fire always lands on a free stream key. Same broadcast, same URL.
-    - cron: '55 3,9,15,21 * * *'
+    # 02:55 / 08:55 / 14:55 / 20:55 Cairo (UTC+2), five minutes before the four
+    # breaks at 03:00, 09:00, 15:00 and 21:00 - the quietest hours the analytics
+    # show. scripts/slot.py streams until just before the next fire, so the break
+    # is short and the next fire lands on a free stream key. Same broadcast, same
+    # URL. GitHub kills a job at six hours, which is what sets the floor on how
+    # short a break can be.
+    - cron: '55 0,6,12,18 * * *'
   workflow_dispatch:
     inputs:
       duration:
@@ -30,7 +32,7 @@ on:
 jobs:
   stream:
     runs-on: ubuntu-latest
-    timeout-minutes: 355
+    timeout-minutes: 360
     env:
       TZ: Africa/Cairo
     steps:

@@ -7,10 +7,9 @@ name: watchdog
 # back on the same broadcast and the same URL without anyone touching anything.
 #
 # It stays out of the way of the deliberate break: every six hours a run ends
-# seven minutes before the next scheduled fire (about twelve minutes before the
-# boundary), and the next run takes over at five minutes before the boundary.
-# During that window the watchdog does nothing, otherwise it would kill the
-# break it is meant to protect.
+# just before the next scheduled fire, and the next run takes over at five
+# minutes before the boundary. During that window the watchdog does nothing,
+# otherwise it would kill the break it is meant to protect.
 
 on:
   schedule:
@@ -53,12 +52,13 @@ jobs:
             exit 0
           fi
 
-          # Cairo is UTC+2 all year (no DST).
+          # Cairo is UTC+2 all year (no DST). The breaks sit at 03:00, 09:00,
+          # 15:00 and 21:00, so the six-hour grid is offset by three hours.
           h=$(TZ=Africa/Cairo date +%-H)
           m=$(TZ=Africa/Cairo date +%-M)
           mins=$(( h * 60 + m ))
-          rem=$(( (360 - mins % 360) % 360 ))
-          echo "cairo $(printf '%02d:%02d' "$h" "$m"), minutes to the next six-hour boundary: $rem"
+          rem=$(( (180 - mins % 360 + 360) % 360 ))
+          echo "cairo $(printf '%02d:%02d' "$h" "$m"), minutes to the next break: $rem"
 
           active=$(gh api "repos/$repo/actions/workflows/live.yml/runs?per_page=20" \
             --jq '[.workflow_runs[] | select(.status == "in_progress" or .status == "queued")] | length')
@@ -78,7 +78,7 @@ jobs:
           echo "no live run: dispatching one"
           gh api -X POST "repos/$repo/actions/workflows/live.yml/dispatches" \
             -f ref=main \
-            -f 'inputs[duration]=21180' \
+            -f 'inputs[duration]=21360' \
             -f 'inputs[wait_for_slot]=false' \
             -f 'inputs[audio]=recitation' \
             -f 'inputs[card_hold]=0'
