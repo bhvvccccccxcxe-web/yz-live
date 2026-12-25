@@ -89,8 +89,7 @@ jobs:
             if bash scripts/build_cycle.sh loop1080.mp4 scene/break-start1080.mp4 scene/break-hold1080.png scene/break-end1080.mp4 cycle.mp4 "${CUSTOM_ARG}"; then
               echo "BG=cycle.mp4" >> "$GITHUB_ENV"
               if [ -s cycle.custom_frames ]; then
-                echo "CUSTOM_LEN=$(( $(cat cycle.custom_frames) / 10 ))" >> "$GITHUB_ENV"
-                echo "custom break on air for $(cat cycle.custom_frames) frames"
+                echo "custom break: offset/clip frames $(cat cycle.custom_frames)"
               fi
             else
               echo "cycle build failed - streaming the study clip alone"
@@ -167,8 +166,9 @@ jobs:
           # The custom break sits at the wall-clock :50 of the hour, so its window
           # is the next :50 plus the clip length - absolute epochs, so the overlay
           # blanks exactly while the clip is on screen.
-          if [ -n "${CUSTOM_LEN:-}" ] && [ "${CUSTOM_LEN:-0}" -gt 0 ]; then
-            CB=$(python3 -c "import time,os;o=int(os.environ.get('CAIRO_OFFSET_SECONDS','7200'));n=int(time.time())+o;s=n+((3000-(n%3600))%3600);print(s-o, s+int(os.environ['CUSTOM_LEN'])-o)")
+          if [ -s cycle.custom_frames ]; then
+            read -r CB_OFF CB_LEN < cycle.custom_frames
+            CB=$(python3 -c "import time,os,sys;o=int(os.environ.get('CAIRO_OFFSET_SECONDS','7200'));n=int(time.time())+o;b=n+((3000-(n%3600))%3600);s=b+int(sys.argv[1])/10.0;print(int(s-o), int(s-o+int(sys.argv[2])/10.0))" "$CB_OFF" "$CB_LEN")
             CB_S=$(echo "$CB" | cut -d' ' -f1)
             CB_E=$(echo "$CB" | cut -d' ' -f2)
             export CUSTOM_BREAK_START="$CB_S" CUSTOM_BREAK_END="$CB_E"

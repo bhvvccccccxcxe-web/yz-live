@@ -102,7 +102,9 @@ if [ -n "$CUSTOM" ] && [ -f "$CUSTOM" ]; then
     CFR="$HFR"
   fi
   echo "build_cycle: custom break $CFR frames, hold covers the other $((HFR - CFR))"
-  printf '%s' "$CFR" > "${OUT%.mp4}.custom_frames"
+  # the clip starts after the break-start transition, so the overlay that draws
+  # over the picture has to blank from that offset, not from the head of the break
+  printf '%s %s' "$SFR" "$CFR" > "${OUT%.mp4}.custom_frames"
 fi
 
 # The hold is a still, so it is encoded once as a 10s unit and repeated in the
