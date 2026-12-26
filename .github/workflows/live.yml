@@ -169,13 +169,22 @@ jobs:
           # The two reciters are set here, on the step itself, so the sound and
           # the name on screen can never disagree with what the Assets step did
           # or did not export.
-          RECITER_MIX: '0'
-          MIX_PERIOD: '0'
+          RECITER_MIX: '1'
           MIX_A_SECS: '495'
           MIX_A_NAME: القارئ عمر ربيع
           MIX_B_NAME: تلاوة عاقب عزيز
         run: |
           set -o pipefail
+          # The guest's surah sets its own clock: his window and the gap that
+          # follows are both exactly as long as the file, so the alternation
+          # stays in phase however long the recording is.
+          RD=assets/omar-rabie-maryam-clean.mp3
+          if [ -f "$RD" ]; then
+            RDSEC=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$RD")
+            export MIX_A_SECS="$RDSEC"
+            export MIX_PERIOD=$(python3 -c "import sys;print(round(float(sys.argv[1])*2,3))" "$RDSEC")
+            echo "guest reciter: ${MIX_A_SECS}s of his surah, ${MIX_PERIOD}s period"
+          fi
           DUR="${{ steps.slot.outputs.duration }}"
           [ -n "$DUR" ] || DUR=600
           python3 -c "import importlib.util;spec=importlib.util.spec_from_file_location('g','gen.py');g=importlib.util.module_from_spec(spec);spec.loader.exec_module(g);n=g.now_local();print('encoder clock',n.strftime('%H:%M:%S'),'state',g.state_for(n))"
@@ -262,7 +271,7 @@ jobs:
             MIX="${RECITER_MIX:-0}"
             if [ "$MIX" = "1" ] && [ -n "${CB_AT_S:-}" ]; then MIX=0; fi
             case "${AUDIO:-audio/recitation.mp3}" in *recitation*) ;; *) MIX=0 ;; esac
-            if [ "$MIX" = "1" ]; then
+            if [ "$MIX" = "1" ] && [ -f assets/omar-rabie-maryam-clean.mp3 ] && [ -n "${MIX_PERIOD:-}" ]; then
               RDIN=(-re -stream_loop -1 -i assets/omar-rabie-maryam-clean.mp3)
               ACHAIN="[2:a]volume='if(lt(mod(t,${MIX_PERIOD}),${MIX_A_SECS}),0,0.6)':eval=frame,aresample=48000,aformat=channel_layouts=stereo[bed];[3:a]volume='if(lt(mod(t,${MIX_PERIOD}),${MIX_A_SECS}),1,0)':eval=frame,aresample=48000,aformat=channel_layouts=stereo[rd];[bed][rd]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,apad[a]"
               echo "reciter mix on: ${MIX_A_NAME} / ${MIX_B_NAME}, ${MIX_PERIOD}s period"
