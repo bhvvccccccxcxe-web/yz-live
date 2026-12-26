@@ -171,7 +171,7 @@ jobs:
           # or did not export.
           RECITER_MIX: '1'
           MIX_A_SECS: '495'
-          MIX_A_NAME: تلاوة د. أحمد العربي
+          MIX_A_NAME: تلاوة الدكتور أحمد العربي
           MIX_B_NAME: تلاوة عاقب عزيز
         run: |
           set -o pipefail
