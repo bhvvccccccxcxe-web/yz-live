@@ -76,19 +76,7 @@ jobs:
             AUDIO_PICK=audio/recitation.mp3
             echo "CREDIT_TEXT=$(cat audio/credit.txt)" >> "$GITHUB_ENV"
             echo "recitation credit: $(cat audio/credit.txt)"
-            # Two reciters share the sound: the guest's surah, then the usual
-            # bed, alternating every 495s. Both files loop, and 990s is exactly
-            # two 495s blocks, so the alternation stays in phase for the whole
-            # run. Only the name of whoever is reading is drawn on screen.
-            if [ "${CUSTOM_BREAK}" != "true" ] && [ -f assets/omar-rabie-maryam-clean.mp3 ]; then
-              echo "RECITER_MIX=1" >> "$GITHUB_ENV"
-              echo "MIX_PERIOD=990" >> "$GITHUB_ENV"
-              echo "MIX_A_SECS=495" >> "$GITHUB_ENV"
-              echo "MIX_A_NAME=القارئ عمر ربيع" >> "$GITHUB_ENV"
-              echo "MIX_B_NAME=$(cat audio/credit.txt)" >> "$GITHUB_ENV"
-              echo "reciter mix: القارئ عمر ربيع 495s / $(cat audio/credit.txt) 495s, name only"
-              READER_LINE="mix on: عمر ربيع 495s / $(cat audio/credit.txt) 495s"
-            fi
+            # The guest reciter is off the live for now: one bed, one credit.
           fi
           echo "AUDIO_PICK=${AUDIO_PICK}" >> "$GITHUB_STEP_SUMMARY"
           echo "READER=${READER_LINE:-none}" >> "$GITHUB_STEP_SUMMARY"
@@ -181,8 +169,8 @@ jobs:
           # The two reciters are set here, on the step itself, so the sound and
           # the name on screen can never disagree with what the Assets step did
           # or did not export.
-          RECITER_MIX: '1'
-          MIX_PERIOD: '990'
+          RECITER_MIX: '0'
+          MIX_PERIOD: '0'
           MIX_A_SECS: '495'
           MIX_A_NAME: القارئ عمر ربيع
           MIX_B_NAME: تلاوة عاقب عزيز

@@ -927,7 +927,7 @@ def reciter_name():
             return MIX_A_NAME
         if MIX_B_NAME:
             return MIX_B_NAME
-    return CREDIT
+    return CREDIT or MIX_B_NAME
 CREAM = (247, 242, 234)
 ORANGE = (217, 132, 37)
 BROWN = (107, 58, 30)
