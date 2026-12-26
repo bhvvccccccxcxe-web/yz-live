@@ -169,16 +169,16 @@ jobs:
           # The two reciters are set here, on the step itself, so the sound and
           # the name on screen can never disagree with what the Assets step did
           # or did not export.
-          RECITER_MIX: '0'
+          RECITER_MIX: '1'
           MIX_A_SECS: '495'
-          MIX_A_NAME: القارئ عمر ربيع
+          MIX_A_NAME: تلاوة د. أحمد العربي
           MIX_B_NAME: تلاوة عاقب عزيز
         run: |
           set -o pipefail
           # The guest's surah sets its own clock: his window and the gap that
           # follows are both exactly as long as the file, so the alternation
           # stays in phase however long the recording is.
-          RD=assets/omar-rabie-maryam-clean.mp3
+          RD=assets/guest-maryam.mp3
           if [ -f "$RD" ]; then
             RDSEC=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$RD")
             export MIX_A_SECS="$RDSEC"
@@ -271,9 +271,9 @@ jobs:
             MIX="${RECITER_MIX:-0}"
             if [ "$MIX" = "1" ] && [ -n "${CB_AT_S:-}" ]; then MIX=0; fi
             case "${AUDIO:-audio/recitation.mp3}" in *recitation*) ;; *) MIX=0 ;; esac
-            if [ "$MIX" = "1" ] && [ -f assets/omar-rabie-maryam-clean.mp3 ] && [ -n "${MIX_PERIOD:-}" ]; then
-              RDIN=(-re -stream_loop -1 -i assets/omar-rabie-maryam-clean.mp3)
-              ACHAIN="[2:a]volume='if(lt(mod(t,${MIX_PERIOD}),${MIX_A_SECS}),0,0.6)':eval=frame,aresample=48000,aformat=channel_layouts=stereo[bed];[3:a]volume='if(lt(mod(t,${MIX_PERIOD}),${MIX_A_SECS}),1,0)':eval=frame,aresample=48000,aformat=channel_layouts=stereo[rd];[bed][rd]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,apad[a]"
+            if [ "$MIX" = "1" ] && [ -f assets/guest-maryam.mp3 ] && [ -n "${MIX_PERIOD:-}" ]; then
+              RDIN=(-re -stream_loop -1 -i assets/guest-maryam.mp3)
+              ACHAIN="[2:a]volume='if(lt(mod(t,${MIX_PERIOD}),${MIX_A_SECS}),0,0.6)':eval=frame,aresample=48000,aformat=channel_layouts=stereo[bed];[3:a]volume='if(lt(mod(t,${MIX_PERIOD}),${MIX_A_SECS}),0.9,0)':eval=frame,aresample=48000,aformat=channel_layouts=stereo[rd];[bed][rd]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,apad[a]"
               echo "reciter mix on: ${MIX_A_NAME} / ${MIX_B_NAME}, ${MIX_PERIOD}s period"
             fi
             python3 gen.py $((DUR + 300)) | ffmpeg -hide_banner -loglevel warning -stats \
