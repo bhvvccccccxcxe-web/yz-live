@@ -17,6 +17,7 @@ f_label = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", int(round(34*S)))
 f_cycle = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", int(round(26*S)))
 f_clock = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", int(round(14*S)))
 f_credit = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", int(round(20*S)))
+f_reciter = ImageFont.truetype(FD+"NotoKufiArabic-Bold.ttf", int(round(30*S)))
 f_tribute_line = ImageFont.truetype(FD+"NotoKufiArabic-Regular.ttf", int(round(36*S)))
 
 STUDY = 50*60
@@ -909,6 +910,24 @@ READER_CARD_SECS = int(os.environ.get("READER_CARD_SECS", "0") or 0)
 READER_NAME = os.environ.get("READER_NAME", "").strip()
 READER_SURAH = os.environ.get("READER_SURAH", "").strip()
 READER_BADGE = os.environ.get("READER_BADGE", "قراء يلا نذاكر").strip()
+
+# Two reciters share the sound (see the workflow's Assets step): the guest's
+# surah opens every MIX_PERIOD seconds, the usual bed fills the rest. The
+# screen says who is reading right now, name only, nothing else changes.
+MIX_PERIOD = float(os.environ.get("MIX_PERIOD", "0") or 0)
+MIX_A_SECS = float(os.environ.get("MIX_A_SECS", "0") or 0)
+MIX_A_NAME = os.environ.get("MIX_A_NAME", "").strip()
+MIX_B_NAME = os.environ.get("MIX_B_NAME", "").strip()
+
+
+def reciter_name():
+    if MIX_PERIOD > 0:
+        t = (time.time() - RUN_T0) % MIX_PERIOD
+        if t < MIX_A_SECS and MIX_A_NAME:
+            return MIX_A_NAME
+        if MIX_B_NAME:
+            return MIX_B_NAME
+    return CREDIT
 CREAM = (247, 242, 234)
 ORANGE = (217, 132, 37)
 BROWN = (107, 58, 30)
@@ -1021,10 +1040,17 @@ def build(now):
     _clk = clock_layer(now)
     if _clk is not None:
         fr.alpha_composite(_clk, (W - int(round(24*S)) - _clk.width, H - int(round(52*S)) - _clk.height))
-    if CREDIT:
-        lay = text_layer(CREDIT, f_credit, (247,238,226,120), direction="rtl")
+    _rn = reciter_name()
+    if _rn:
+        lay = text_layer(_rn, f_reciter, (247,238,226,235), direction="rtl")
         if lay is not None:
-            fr.alpha_composite(lay, (W - int(round(24*S)) - lay.width, H - int(round(26*S)) - lay.height))
+            _d = ImageDraw.Draw(fr)
+            _px = int(round(14 * S)); _py = int(round(7 * S))
+            _x = W - int(round(24*S)) - lay.width
+            _y = H - int(round(26*S)) - lay.height
+            _d.rounded_rectangle([_x-_px, _y-_py, _x+lay.width+_px, _y+lay.height+_py],
+                                 radius=int(round(10*S)), fill=(24, 17, 10, 160))
+            fr.alpha_composite(lay, (_x, _y))
     if not study:
         _bn = break_name_layer()
         if _bn is not None:

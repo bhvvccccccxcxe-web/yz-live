@@ -69,32 +69,29 @@ jobs:
           if [ "${AUDIO_CHOICE}" != "recitation" ]; then
             [ -s audio/rain.flac ] || bash scripts/build_rain.sh audio/rain.flac
             echo "AUDIO=audio/rain.flac" >> "$GITHUB_ENV"
+            AUDIO_PICK=audio/rain.flac
           else
             [ -s audio/recitation.mp3 ] || bash scripts/build_recitation.sh audio/recitation.mp3
             echo "AUDIO=audio/recitation.mp3" >> "$GITHUB_ENV"
+            AUDIO_PICK=audio/recitation.mp3
             echo "CREDIT_TEXT=$(cat audio/credit.txt)" >> "$GITHUB_ENV"
             echo "recitation credit: $(cat audio/credit.txt)"
-            # A guest recitation opens the run: his surah first, the usual bed
-            # straight after, in one file, so the stream returns to the regular
-            # reciter by itself and never needs a second restart. His file is
-            # re-encoded to the bed's own parameters so the join is a stream
-            # copy and costs seconds, not minutes.
-            if [ "${READER_INTRO}" = "true" ] && [ -f assets/omar-rabie-maryam.mp3 ]; then
-              # A failed intro build must never cost the slot: the plain bed is
-              # already built, so a failure here only drops the guest card.
-              if ffmpeg -hide_banner -loglevel error -y -i assets/omar-rabie-maryam.mp3 -ar 44100 -ac 2 -c:a libmp3lame -b:a 320k /tmp/reader.mp3 && printf "file '/tmp/reader.mp3'\nfile '%s/audio/recitation.mp3'\n" "$PWD" > /tmp/reader_list.txt && ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i /tmp/reader_list.txt -c copy audio/recitation-intro.mp3 && [ -s audio/recitation-intro.mp3 ]; then
-                RDUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/reader.mp3)
-                echo "reader intro: ${RDUR}s of عمر ربيع, then the usual bed"
-                echo "AUDIO=audio/recitation-intro.mp3" >> "$GITHUB_ENV"
-                echo "READER_CARD_IMAGE=assets/omar-rabie.jpg" >> "$GITHUB_ENV"
-                echo "READER_CARD_SECS=634" >> "$GITHUB_ENV"
-                echo "READER_NAME=القارئ عمر ربيع" >> "$GITHUB_ENV"
-                echo "READER_SURAH=سورة مريم" >> "$GITHUB_ENV"
-              else
-                echo "reader intro build failed - keeping the plain bed"
-              fi
+            # Two reciters share the sound: the guest's surah, then the usual
+            # bed, alternating every 495s. Both files loop, and 990s is exactly
+            # two 495s blocks, so the alternation stays in phase for the whole
+            # run. Only the name of whoever is reading is drawn on screen.
+            if [ "${CUSTOM_BREAK}" != "true" ] && [ -f assets/omar-rabie-maryam-clean.mp3 ]; then
+              echo "RECITER_MIX=1" >> "$GITHUB_ENV"
+              echo "MIX_PERIOD=990" >> "$GITHUB_ENV"
+              echo "MIX_A_SECS=495" >> "$GITHUB_ENV"
+              echo "MIX_A_NAME=القارئ عمر ربيع" >> "$GITHUB_ENV"
+              echo "MIX_B_NAME=$(cat audio/credit.txt)" >> "$GITHUB_ENV"
+              echo "reciter mix: القارئ عمر ربيع 495s / $(cat audio/credit.txt) 495s, name only"
+              READER_LINE="mix on: عمر ربيع 495s / $(cat audio/credit.txt) 495s"
             fi
           fi
+          echo "AUDIO_PICK=${AUDIO_PICK}" >> "$GITHUB_STEP_SUMMARY"
+          echo "READER=${READER_LINE:-none}" >> "$GITHUB_STEP_SUMMARY"
           ls -la audio
           du -sh audio
           # Timer-following scene: when the break clips are on the branch, build one
@@ -235,6 +232,7 @@ jobs:
             # The clip's sound lives on the cycle's own audio track, so it is cued
             # by the picture's position in the file, never by the clock.
             CAUD=()
+            RDIN=()
             ACHAIN="[2:a]volume=0.6,aresample=48000,aformat=channel_layouts=stereo,apad[a]"
             unset CUSTOM_BREAK_AT CUSTOM_BREAK_SECONDS
             if [ -s cycle.custom_frames ] && [ -f "${CAUDIO:-}" ]; then
@@ -260,11 +258,24 @@ jobs:
               echo "overlay hidden on the picture timeline from t=${CB_AT_S}s to $((CB_AT_S + CB_LEN_S2))s"
             fi
             VCHAIN="[0:v]fps=30,scale=1920:1080:flags=lanczos,format=rgba[bg];[1:v]fps=1[ov];[bg][ov]overlay=0:0:format=auto:shortest=0${OVEN},format=yuv420p[v]"
+            # The guest reciter rides as a second looping input. His window is
+            # the first 495s of every 990s: the bed drops to silence there and
+            # his surah plays at full level, so the switch is a crossfade-free
+            # hand-off on the same timeline. Never with a custom break, whose
+            # own track already owns input 3.
+            MIX="${RECITER_MIX:-0}"
+            if [ "$MIX" = "1" ] && [ -n "${CB_AT_S:-}" ]; then MIX=0; fi
+            if [ "$MIX" = "1" ]; then
+              RDIN=(-re -stream_loop -1 -i assets/omar-rabie-maryam-clean.mp3)
+              ACHAIN="[2:a]volume='if(lt(mod(t,${MIX_PERIOD}),${MIX_A_SECS}),0,0.6)':eval=frame,aresample=48000,aformat=channel_layouts=stereo[bed];[3:a]volume='if(lt(mod(t,${MIX_PERIOD}),${MIX_A_SECS}),1,0)':eval=frame,aresample=48000,aformat=channel_layouts=stereo[rd];[bed][rd]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,apad[a]"
+              echo "reciter mix on: ${MIX_A_NAME} / ${MIX_B_NAME}, ${MIX_PERIOD}s period"
+            fi
             python3 gen.py $((DUR + 300)) | ffmpeg -hide_banner -loglevel warning -stats \
               -re -stream_loop -1 -i "${BGIN}" \
               -f rawvideo -pix_fmt rgba -s 1920x1080 -r 1 -i pipe:0 \
               -re -stream_loop -1 -i "${AUDIO:-audio/recitation.mp3}" \
               ${CAUD[@]+"${CAUD[@]}"} \
+              ${RDIN[@]+"${RDIN[@]}"} \
               -filter_complex "${VCHAIN};${ACHAIN}" \
               -map "[v]" -map "[a]" -r 30 -c:v libx264 -preset veryfast -profile:v high -level 4.1 -pix_fmt yuv420p -g 60 -keyint_min 30 -sc_threshold 0 \
               -b:v 6000k -maxrate 6600k -bufsize 12000k \
