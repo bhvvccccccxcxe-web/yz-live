@@ -178,6 +178,14 @@ jobs:
           SCALE: '1.5'
           VIDEO_ID: ITNm4Z1yQ4A   # the live whose chat the top strip ranks          # render the scene at 1920x1080 natively, not upscaled
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The two reciters are set here, on the step itself, so the sound and
+          # the name on screen can never disagree with what the Assets step did
+          # or did not export.
+          RECITER_MIX: '1'
+          MIX_PERIOD: '990'
+          MIX_A_SECS: '495'
+          MIX_A_NAME: القارئ عمر ربيع
+          MIX_B_NAME: تلاوة عاقب عزيز
         run: |
           set -o pipefail
           DUR="${{ steps.slot.outputs.duration }}"
@@ -265,6 +273,7 @@ jobs:
             # own track already owns input 3.
             MIX="${RECITER_MIX:-0}"
             if [ "$MIX" = "1" ] && [ -n "${CB_AT_S:-}" ]; then MIX=0; fi
+            case "${AUDIO:-audio/recitation.mp3}" in *recitation*) ;; *) MIX=0 ;; esac
             if [ "$MIX" = "1" ]; then
               RDIN=(-re -stream_loop -1 -i assets/omar-rabie-maryam-clean.mp3)
               ACHAIN="[2:a]volume='if(lt(mod(t,${MIX_PERIOD}),${MIX_A_SECS}),0,0.6)':eval=frame,aresample=48000,aformat=channel_layouts=stereo[bed];[3:a]volume='if(lt(mod(t,${MIX_PERIOD}),${MIX_A_SECS}),1,0)':eval=frame,aresample=48000,aformat=channel_layouts=stereo[rd];[bed][rd]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,apad[a]"
