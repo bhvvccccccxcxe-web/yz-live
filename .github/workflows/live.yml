@@ -169,7 +169,7 @@ jobs:
           # The two reciters are set here, on the step itself, so the sound and
           # the name on screen can never disagree with what the Assets step did
           # or did not export.
-          RECITER_MIX: '1'
+          RECITER_MIX: '0'
           MIX_A_SECS: '495'
           MIX_A_NAME: القارئ عمر ربيع
           MIX_B_NAME: تلاوة عاقب عزيز
