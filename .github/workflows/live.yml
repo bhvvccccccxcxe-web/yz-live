@@ -205,7 +205,7 @@ jobs:
           # The custom break sits at the wall-clock :50 of the hour. While it is on
           # screen the clip owns the sound too: the recitation is muted for exactly
           # that window and the clip's own track plays at full level.
-          VCHAIN="[0:v]fps=30,scale=1920:1080:flags=lanczos,format=rgba[bg];[1:v]fps=1[ov];[bg][ov]overlay=0:0:format=auto:shortest=0,scale=1280:720:flags=lanczos,format=yuv420p[v]"
+          VCHAIN="[0:v]fps=30,scale=1920:1080:flags=lanczos,format=rgba[bg];[1:v]fps=1[ov];[bg][ov]overlay=0:0:format=auto:shortest=0,scale=854:480:flags=lanczos,format=yuv420p[v]"
           echo "background input: ${BG}"
           echo "streaming for ${DUR}s"
           for attempt in $(seq 1 40); do
@@ -275,7 +275,7 @@ jobs:
               OVEN=":enable='not(between(t,${CB_AT_S},$((CB_AT_S + CB_LEN_S2))))'"
               echo "overlay hidden on the picture timeline from t=${CB_AT_S}s to $((CB_AT_S + CB_LEN_S2))s"
             fi
-            VCHAIN="[0:v]fps=30,scale=1920:1080:flags=lanczos,format=rgba[bg];[1:v]fps=1[ov];[bg][ov]overlay=0:0:format=auto:shortest=0${OVEN},scale=1280:720:flags=lanczos,format=yuv420p[v]"
+            VCHAIN="[0:v]fps=30,scale=1920:1080:flags=lanczos,format=rgba[bg];[1:v]fps=1[ov];[bg][ov]overlay=0:0:format=auto:shortest=0${OVEN},scale=854:480:flags=lanczos,format=yuv420p[v]"
             # The guest reciter rides as a second looping input. His window is
             # the first 495s of every 990s: the bed drops to silence there and
             # his surah plays at full level, so the switch is a crossfade-free
@@ -309,7 +309,7 @@ jobs:
               ${VIN[@]+"${VIN[@]}"} \
               -filter_complex "${VCHAIN};${ACHAIN}" \
               -map "[v]" -map "[a]" -r 30 -c:v libx264 -preset veryfast -profile:v high -level 4.1 -pix_fmt yuv420p -g 60 -keyint_min 30 -sc_threshold 0 \
-              -b:v 1500k -maxrate 1650k -bufsize 3000k \
+              -b:v 1000k -maxrate 1100k -bufsize 2000k \
               -c:a aac -b:a 128k -ar 48000 -ac 2 \
               -t "$DUR" -f flv "rtmp://a.rtmp.youtube.com/live2/$YT_KEY" || true
             ELAPSED=$(( $(date +%s) - START ))
