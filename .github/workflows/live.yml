@@ -24,7 +24,7 @@ on:
         description: 'wait for the next slot (true/false)'
         default: 'false'
       audio:
-        description: 'recitation (القلاجي, the clean source) or ambience (our own calm bed)'
+        description: 'recitation, ambience, or voice (the welcome message alone, no recitation)'
         default: 'recitation'
       card_hold:
         description: 'seconds of tribute card at the head of the run; 0 = no tribute'
@@ -78,7 +78,16 @@ jobs:
           # synthesised bed, which stays in the repo as the one-command fallback.
           # The credit line is whatever bed the build actually produced, read
           # from audio/credit.txt, so the stream never names the wrong reciter.
-          if [ "${AUDIO_CHOICE}" != "recitation" ]; then
+          if [ "${AUDIO_CHOICE}" = "voice" ]; then
+            # The welcome message on its own: no recitation under it at all.
+            # audio/voice-only.mp3 is the mastered message plus a 52s gap, ten
+            # times over; the stream loops it, so the message comes round once
+            # a minute and nothing else plays.
+            [ -s audio/voice-only.mp3 ] || { echo "audio/voice-only.mp3 missing"; exit 1; }
+            echo "AUDIO=audio/voice-only.mp3" >> "$GITHUB_ENV"
+            AUDIO_PICK=audio/voice-only.mp3
+            echo "voice-only: the welcome message alone, once a minute" >> "$GITHUB_STEP_SUMMARY"
+          elif [ "${AUDIO_CHOICE}" != "recitation" ]; then
             [ -s audio/rain.flac ] || bash scripts/build_rain.sh audio/rain.flac
             echo "AUDIO=audio/rain.flac" >> "$GITHUB_ENV"
             AUDIO_PICK=audio/rain.flac
