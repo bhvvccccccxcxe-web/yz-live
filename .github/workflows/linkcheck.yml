@@ -1,0 +1,16 @@
+name: linkcheck
+on:
+  workflow_dispatch:
+jobs:
+  link:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Link and CPU
+        run: |
+          set -o pipefail
+          echo "runner: $(nproc) vCPU, $(free -g | awk '/Mem:/{print $2}') GB RAM"
+          UP=$(curl -s -o /dev/null -m 40 -w '%{speed_upload}' --data-binary @<(head -c 10000000 /dev/zero) https://speed.cloudflare.com/__up || echo 0)
+          DOWN=$(curl -s -o /dev/null -m 40 -w '%{speed_download}' 'https://speed.cloudflare.com/__down?bytes=25000000' || echo 0)
+          python3 -c "print('upload Mbit/s:', round(float('${UP:-0}')*8/1e6,2))"
+          python3 -c "print('download Mbit/s:', round(float('${DOWN:-0}')*8/1e6,2))"
+          timeout 20 bash -c 'while :; do :; done' & PID=$!; sleep 5; echo "single-core busy loop: ok"
