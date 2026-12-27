@@ -55,6 +55,15 @@ jobs:
 
       # Built BEFORE the slot wait so the download and the one-off audio build
       # never eat into the scheduled start time.
+      - name: Link check
+        run: |
+          set -o pipefail
+          echo "runner: $(nproc) vCPU, $(free -g | awk '/Mem:/{print $2}') GB RAM"
+          UP=$(curl -s -o /dev/null -m 30 -w '%{speed_upload}' --data-binary @<(head -c 5000000 /dev/zero) https://speed.cloudflare.com/__up || echo 0)
+          DOWN=$(curl -s -o /dev/null -m 30 -w '%{speed_download}' 'https://speed.cloudflare.com/__down?bytes=20000000' || echo 0)
+          echo "upload: $(python3 -c "print(round(float('${UP:-0}')*8/1e6,2))") Mbit/s"
+          echo "download: $(python3 -c "print(round(float('${DOWN:-0}')*8/1e6,2))") Mbit/s"
+
       - name: Assets
         env:
           AUDIO_CHOICE: ${{ inputs.audio || 'recitation' }}
@@ -300,7 +309,7 @@ jobs:
               ${VIN[@]+"${VIN[@]}"} \
               -filter_complex "${VCHAIN};${ACHAIN}" \
               -map "[v]" -map "[a]" -r 30 -c:v libx264 -preset veryfast -profile:v high -level 4.1 -pix_fmt yuv420p -g 60 -keyint_min 30 -sc_threshold 0 \
-              -b:v 3000k -maxrate 3300k -bufsize 6000k \
+              -b:v 1500k -maxrate 1650k -bufsize 3000k \
               -c:a aac -b:a 128k -ar 48000 -ac 2 \
               -t "$DUR" -f flv "rtmp://a.rtmp.youtube.com/live2/$YT_KEY" || true
             ELAPSED=$(( $(date +%s) - START ))
