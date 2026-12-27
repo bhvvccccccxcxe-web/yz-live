@@ -310,7 +310,7 @@ jobs:
               VIDX=3
               if [ ${#CAUD[@]} -gt 0 ] || [ ${#RDIN[@]} -gt 0 ]; then VIDX=4; fi
               VIN=(-re -i assets/voice-note.mp3)
-              ACHAIN="${ACHAIN%\[a\]}[abase];[abase]volume='if(lt(t,${VSEC}),0.05,1)':eval=frame[abduck];[${VIDX}:a]volume=1.0,aresample=48000,aformat=channel_layouts=stereo,apad=pad_dur=0.2[vc];[abduck][vc]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]"
+              ACHAIN="${ACHAIN%\[a\]}[abase];[abase]volume='if(lt(t,${VSEC}),0,1)':eval=frame[abduck];[${VIDX}:a]volume=1.0,aresample=48000,aformat=channel_layouts=stereo,apad=pad_dur=0.2[vc];[abduck][vc]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]"
               echo "voice note: ${VSEC}s at the head, bed ducked under it (input ${VIDX})"
             fi
             python3 gen.py $((DUR + 300)) | ffmpeg -hide_banner -loglevel warning -stats \
