@@ -24,7 +24,7 @@ on:
         description: 'wait for the next slot (true/false)'
         default: 'false'
       audio:
-        description: 'recitation, ambience, or voice (the welcome message alone, no recitation)'
+        description: 'recitation, ambience, voice, or omar (Omar Rabie Maryam as the bed)'
         default: 'recitation'
       card_hold:
         description: 'seconds of tribute card at the head of the run; 0 = no tribute'
@@ -78,7 +78,15 @@ jobs:
           # synthesised bed, which stays in the repo as the one-command fallback.
           # The credit line is whatever bed the build actually produced, read
           # from audio/credit.txt, so the stream never names the wrong reciter.
-          if [ "${AUDIO_CHOICE}" = "voice" ]; then
+          if [ "${AUDIO_CHOICE}" = "omar" ]; then
+            # Omar Rabie's Maryam as the bed, from the top of the approved take.
+            [ -s assets/omar-rabie-maryam-clean.mp3 ] || git show 00c45dc:assets/omar-rabie-maryam-clean.mp3 > assets/omar-rabie-maryam-clean.mp3
+            cp assets/omar-rabie-maryam-clean.mp3 audio/omar.mp3
+            echo "AUDIO=audio/omar.mp3" >> "$GITHUB_ENV"
+            echo "CREDIT_TEXT=تلاوة عمر ربيع" >> "$GITHUB_ENV"
+            AUDIO_PICK=audio/omar.mp3
+            echo "omar: Maryam from the top of the take" >> "$GITHUB_STEP_SUMMARY"
+          elif [ "${AUDIO_CHOICE}" = "voice" ]; then
             # The welcome message on its own: no recitation under it at all.
             # audio/voice-only.mp3 is the mastered message plus a 52s gap, ten
             # times over; the stream loops it, so the message comes round once
@@ -288,7 +296,9 @@ jobs:
             # The voice-only bed has nothing under it, so it plays at full
             # level: the 0.6 that keeps a music bed behind a recitation is
             # wrong when the message is the only thing on air.
-            if [ "${AUDIO:-}" = "audio/voice-only.mp3" ]; then ACHAIN="${ACHAIN//volume=0.6/volume=1.0}"; fi
+            case "${AUDIO:-}" in
+              audio/voice-only.mp3|audio/omar.mp3) ACHAIN="${ACHAIN//volume=0.6/volume=1.0}" ;;
+            esac
             # The guest reciter rides as a second looping input. His window is
             # the first 495s of every 990s: the bed drops to silence there and
             # his surah plays at full level, so the switch is a crossfade-free
