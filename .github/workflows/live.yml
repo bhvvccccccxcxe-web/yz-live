@@ -35,6 +35,9 @@ on:
       reader_intro:
         description: 'true = open the run with the guest reader card and his recitation, then the usual bed'
         default: 'false'
+      voice_note:
+        description: 'true = play assets/voice-note.mp3 once at the head of the run, over the recitation'
+        default: 'false'
 jobs:
   stream:
     runs-on: ubuntu-latest
@@ -169,6 +172,7 @@ jobs:
           # The two reciters are set here, on the step itself, so the sound and
           # the name on screen can never disagree with what the Assets step did
           # or did not export.
+          VOICE_NOTE: ${{ inputs.voice_note || 'false' }}
           RECITER_MIX: '1'
           MIX_A_SECS: '495'
           MIX_A_NAME: تلاوة الدكتور أحمد العربي
@@ -276,12 +280,24 @@ jobs:
               ACHAIN="[2:a]volume='if(lt(mod(t,${MIX_PERIOD}),${MIX_A_SECS}),0,0.6)':eval=frame,aresample=48000,aformat=channel_layouts=stereo[bed];[3:a]volume='if(lt(mod(t,${MIX_PERIOD}),${MIX_A_SECS}),0.9,0)':eval=frame,aresample=48000,aformat=channel_layouts=stereo[rd];[bed][rd]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,apad[a]"
               echo "reciter mix on: ${MIX_A_NAME} / ${MIX_B_NAME}, ${MIX_PERIOD}s period"
             fi
+            # One-off voice note: plays once at the head of the run at full
+            # level, and the whole bed ducks under it for exactly its length.
+            VIN=()
+            if [ "${VOICE_NOTE:-0}" = "1" ] && [ -f assets/voice-note.mp3 ]; then
+              VSEC=$(ffprobe -v error -show_entries format=duration -of csv=p=0 assets/voice-note.mp3)
+              VIDX=3
+              if [ ${#CAUD[@]} -gt 0 ] || [ ${#RDIN[@]} -gt 0 ]; then VIDX=4; fi
+              VIN=(-re -i assets/voice-note.mp3)
+              ACHAIN="${ACHAIN%\[a\]}[abase];[abase]volume='if(lt(t,${VSEC}),0.05,1)':eval=frame[abduck];[${VIDX}:a]volume=1.0,aresample=48000,aformat=channel_layouts=stereo,apad=pad_dur=0.2[vc];[abduck][vc]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]"
+              echo "voice note: ${VSEC}s at the head, bed ducked under it (input ${VIDX})"
+            fi
             python3 gen.py $((DUR + 300)) | ffmpeg -hide_banner -loglevel warning -stats \
               -re -stream_loop -1 -i "${BGIN}" \
               -f rawvideo -pix_fmt rgba -s 1920x1080 -r 1 -i pipe:0 \
               -re -stream_loop -1 -i "${AUDIO:-audio/recitation.mp3}" \
               ${CAUD[@]+"${CAUD[@]}"} \
               ${RDIN[@]+"${RDIN[@]}"} \
+              ${VIN[@]+"${VIN[@]}"} \
               -filter_complex "${VCHAIN};${ACHAIN}" \
               -map "[v]" -map "[a]" -r 30 -c:v libx264 -preset veryfast -profile:v high -level 4.1 -pix_fmt yuv420p -g 60 -keyint_min 30 -sc_threshold 0 \
               -b:v 3000k -maxrate 3300k -bufsize 6000k \
