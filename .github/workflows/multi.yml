@@ -21,6 +21,10 @@ jobs:
     timeout-minutes: 360
     env:
       TZ: Africa/Cairo
+      # gen.py renders 1280x720 at SCALE=1; the ffmpeg input is declared
+      # 1920x1080, so without this every overlay frame is dropped as a
+      # corrupt packet and YouTube gets almost no video.
+      SCALE: '1.5'
     strategy:
       fail-fast: false
       max-parallel: 10
