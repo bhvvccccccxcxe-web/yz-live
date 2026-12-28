@@ -38,8 +38,6 @@ jobs:
       max-parallel: 10
       matrix:
         include:
-          - id: omar
-          - id: aqib
           - id: minshawi
           - id: khazi
     steps:
