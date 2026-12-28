@@ -38,9 +38,8 @@ jobs:
       max-parallel: 10
       matrix:
         include:
-          - id: omar
-          - id: aqib
           - id: minshawi
+          - id: khazi
     steps:
       - uses: actions/checkout@v4
 
@@ -60,8 +59,8 @@ jobs:
           echo "AUDIO=audio/bed.mp3" >> "$GITHUB_ENV"
           echo "CREDIT_TEXT=$(cat audio/credit.txt)" >> "$GITHUB_ENV"
           KEY=$(printf '%s' "$KEYS" | python3 -c "import sys,json;print(json.load(sys.stdin).get(sys.argv[1],''))" "$RID" 2>/dev/null || true)
-          # a reciter whose key was created later can live in its own secret
-          [ -n "$KEY" ] || KEY="${{ secrets.YT_KEY_MINSHAWI }}"
+          # the minshawi key was created after the YT_KEYS secret was last written
+          if [ -z "$KEY" ] && [ "$RID" = "minshawi" ]; then KEY="${{ secrets.YT_KEY_MINSHAWI }}"; fi
           [ -n "$KEY" ] || { echo "no key for $RID"; exit 1; }
           echo "::add-mask::$KEY"
           echo "KEY=$KEY" >> "$GITHUB_ENV"

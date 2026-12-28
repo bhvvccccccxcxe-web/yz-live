@@ -39,10 +39,12 @@ case "$ID" in
     printf '%s' "تلاوة عمر ربيع" > "$DIR/credit.txt"
     ;;
   minshawi)
-    # Sheikh Muhammad Siddiq El-Minshawi, Surah Al-Qasas, from the public-domain
-    # collection of great Egyptian reciters on archive.org (PD mark).
-    # Committed here so the stream never waits on the network.
-    cp assets/minshawi-qasas.mp3 "$OUT"
+    # Sheikh Muhammad Siddiq El-Minshawi, from the Wikimedia Commons category
+    # "Recitations of the Qur'an by Al Minshawi" (115 files, public-domain tag,
+    # reviewed on Commons). The old archive.org compilation only carried a
+    # Public Domain Mark from an anonymous uploader, which protects nothing.
+    WANT="${WANT:-3600}" bash scripts/build_commons_category.sh \
+      "Recitations of the Qur'an by Al Minshawi" "$OUT"
     printf '%s' "تلاوة المنشاوي" > "$DIR/credit.txt"
     ;;
   khazi)
