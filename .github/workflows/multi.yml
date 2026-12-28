@@ -6,10 +6,11 @@ permissions:
   actions: write
   contents: read
 on:
-  schedule:
-    # 02:55 / 08:55 / 14:55 / 20:55 Cairo - five minutes before each handover,
-    # so the new run takes over while the old one is finishing.
-    - cron: '55 0,6,12,18 * * *'
+  # No cron here on purpose: a run hands the baton to the next one itself, and
+  # multi-watchdog.yml starts one only when nothing is running. A cron that
+  # fires while a run is still streaming puts a second encoder on the same
+  # stream key, which YouTube reports as "more than one stream on the primary
+  # ingestion URL" and marks the stream unhealthy.
   workflow_dispatch:
     inputs:
       duration:

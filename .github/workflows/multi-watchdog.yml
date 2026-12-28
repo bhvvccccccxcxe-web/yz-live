@@ -1,0 +1,32 @@
+name: multi-watchdog
+# Starts the multi-stream run only when nothing is running.
+# multi.yml has no cron of its own: a run hands the baton to the next one when
+# its hours are up. This is the safety net for the case where a run dies before
+# it can hand over. It never dispatches while another multi run is in progress
+# or queued, so it cannot put a second encoder on a stream key.
+permissions:
+  actions: write
+  contents: read
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch only if nothing is streaming
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          N=$(curl -s -H "Authorization: Bearer ${GH_TOKEN}" "https://api.github.com/repos/${{ github.repository }}/actions/runs?per_page=50" | python3 -c "import json,sys;d=json.load(sys.stdin);print(sum(1 for r in d.get('workflow_runs',[]) if r.get('name')=='multi' and r.get('status') in ('in_progress','queued')))")
+          echo "multi runs in flight: ${N}"
+          if [ "${N:-0}" -gt 0 ]; then
+            echo "nothing to do"
+            exit 0
+          fi
+          CODE=$(curl -s -o /tmp/dispatch.json -w '%{http_code}' -X POST -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" -H "Content-Type: application/json" -d '{"ref":"main","inputs":{"duration":"21000","reciters":"all"}}' "https://api.github.com/repos/${{ github.repository }}/actions/workflows/multi.yml/dispatches")
+          echo "watchdog dispatch: ${CODE}"
+          cat /tmp/dispatch.json || true
+          [ "${CODE}" = "204" ] || [ "${CODE}" = "200" ]
