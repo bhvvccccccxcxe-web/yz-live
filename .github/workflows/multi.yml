@@ -6,6 +6,10 @@ permissions:
   actions: read
   contents: read
 on:
+  schedule:
+    # 02:55 / 08:55 / 14:55 / 20:55 Cairo - five minutes before each handover,
+    # so the new run takes over while the old one is finishing.
+    - cron: '55 0,6,12,18 * * *'
   workflow_dispatch:
     inputs:
       duration:
@@ -59,7 +63,28 @@ jobs:
             fi
           fi
 
-      - name: Stream
+      - name: Skip if this reciter is already streaming
+        id: gate
+        if: github.event_name == 'schedule'
         env:
-          DUR: ${{ inputs.duration }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          others() {
+            curl -s -H "Authorization: Bearer ${GH_TOKEN}" "https://api.github.com/repos/${{ github.repository }}/actions/runs?status=in_progress&per_page=60" | python3 -c "import json,os,sys;me=int(os.environ.get('GITHUB_RUN_ID','0'));d=json.load(sys.stdin);print(sum(1 for r in d.get('workflow_runs',[]) if r.get('id')!=me and r.get('name')=='multi'))" 2>/dev/null || echo 0
+          }
+          N=$(others)
+          [ "${N:-0}" -eq 0 ] && exit 0
+          for i in $(seq 1 40); do
+            sleep 15
+            N=$(others)
+            if [ "${N:-0}" -eq 0 ]; then echo "previous run finished - streaming now"; exit 0; fi
+          done
+          echo "another multi run is still streaming - skipping this fire"
+          echo "skip=true" >> "$GITHUB_OUTPUT"
+
+      - name: Stream
+        if: steps.gate.outputs.skip != 'true'
+        env:
+          DUR: ${{ inputs.duration || '21000' }}
         run: bash scripts/stream_one.sh
