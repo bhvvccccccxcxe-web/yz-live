@@ -38,6 +38,13 @@ case "$ID" in
     cp assets/guest-maryam.mp3 "$OUT"
     printf '%s' "تلاوة عمر ربيع" > "$DIR/credit.txt"
     ;;
+  minshawi)
+    # Sheikh Muhammad Siddiq El-Minshawi, Surah Al-Qasas, from the public-domain
+    # collection of great Egyptian reciters on archive.org (PD mark).
+    # Committed here so the stream never waits on the network.
+    cp assets/minshawi-qasas.mp3 "$OUT"
+    printf '%s' "تلاوة المنشاوي" > "$DIR/credit.txt"
+    ;;
   khazi)
     ia_download "6.-surah-al-anaam" "ana" "$OUT"
     printf '%s' "تلاوة خازي محمد أويس" > "$DIR/credit.txt"
