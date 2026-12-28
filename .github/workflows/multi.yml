@@ -23,9 +23,9 @@ jobs:
       TZ: Africa/Cairo
       VSRC: '960x540'
       VPRE: '960:540'
-      VSIZE: '640:360'
-      VFPS: '20'
-      VBIT: '600k'
+      VSIZE: '480:270'
+      VFPS: '15'
+      VBIT: '400k'
       # gen.py renders 1280x720 at SCALE=1; the ffmpeg input is declared
       # 1920x1080, so without this every overlay frame is dropped as a
       # corrupt packet and YouTube gets almost no video.
@@ -37,6 +37,8 @@ jobs:
         include:
           - id: aqib
           - id: omar
+          - id: khazi
+          - id: awaysheh
     steps:
       - uses: actions/checkout@v4
 
