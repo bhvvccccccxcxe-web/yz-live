@@ -1,0 +1,13 @@
+name: noop
+# A do-nothing target for chain-test: proves a run can dispatch another
+# workflow with its own GITHUB_TOKEN before the live workflow relies on it.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "noop dispatched by ${{ github.actor }} at $(date -Is)"

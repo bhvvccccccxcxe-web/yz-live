@@ -4,7 +4,7 @@ name: live
 # the runs list, the gate silently sees zero, and two encoders fight for the
 # same stream key.
 permissions:
-  actions: read
+  actions: write
   contents: read
 on:
   schedule:
@@ -188,6 +188,7 @@ jobs:
           echo "skip=true" >> "$GITHUB_OUTPUT"
 
       - name: Stream
+        id: stream
         if: steps.gate.outputs.skip != 'true'
         env:
           YT_KEY: ${{ secrets.YT_KEY }}
@@ -351,3 +352,24 @@ jobs:
             sleep 10
           done
           echo "stream step done at $(date -Is)"
+
+      # GitHub's cron on this repo fires hours late or not at all (seen: 06:40Z
+      # for the 06:55Z fire, 14:03Z for 12:55Z, 22:41Z for 18:55Z, and whole
+      # fires dropped). So a run hands the baton to the next one itself: the
+      # same dispatch a human would make, issued with the run's own token. The
+      # cron stays as a backup for the case where a job dies before it gets
+      # here (a six-hour kill or a cancellation).
+      - name: Hand over to the next run
+        if: always() && steps.stream.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          CODE=$(curl -s -o /tmp/handover.json -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/live.yml/dispatches" \
+            -d '{"ref":"main","inputs":{"wait_for_slot":"true","audio":"recitation","card_hold":"0"}}')
+          echo "handover dispatch http=${CODE}"
+          cat /tmp/handover.json
+          [ "${CODE}" = "204" ]
