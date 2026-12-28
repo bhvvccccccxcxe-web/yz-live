@@ -33,7 +33,7 @@ case "$ID" in
   omar)
     # All nine recordings on his reciter page, in the order the page lists them,
     # joined into one bed the stream loops.
-    BASE="https://yallanzaker.byethost10.com/reciters/audio"
+    BASE="http://yallanzaker.byethost10.com/reciters/audio"
     TMPD=$(mktemp -d)
     i=0
     for f in maryam1 maryam2 baqara baqara2 muzzammil naziat shuara sharh yusuf; do

@@ -24,9 +24,9 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 # 1. List the category, keep the Murattal chapters, order them by chapter number.
-python3 - "$API" "$UA" "$TMP/urls.txt" <<'PY'
+python3 - "$API" "$UA" > "$TMP/urls.txt" <<'PY'
 import json, re, sys, urllib.parse, urllib.request
-api, ua, out = sys.argv[1], sys.argv[2], sys.argv[3]
+api, ua = sys.argv[1], sys.argv[2]
 q = urllib.parse.urlencode({"action": "query", "list": "categorymembers",
                             "cmtitle": "Category:Recitations of the Qur'an by Aaqib Azeez",
                             "cmlimit": "500", "format": "json"})
