@@ -40,6 +40,8 @@ jobs:
         include:
           - id: omar
           - id: aqib
+          - id: minshawi
+          - id: khazi
     steps:
       - uses: actions/checkout@v4
 
