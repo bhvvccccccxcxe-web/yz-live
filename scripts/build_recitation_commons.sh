@@ -71,7 +71,10 @@ while read -r url; do
   total=$(python3 -c "print($total + float('${d:-0}'))")
   printf "file '%s'\n" "$f" >> "$TMP/list.txt"
   echo "part $n: +${d}s (total ${total}s)"
-  awk -v t="$total" -v w="$WANT" 'BEGIN{ if (t+0 >= w+0) exit 0; exit 1 }' && break
+  if python3 -c "import sys; sys.exit(0 if float('$total') >= float('$WANT') else 1)"; then
+    echo "bed is long enough after $n chapters"
+    break
+  fi
 done < "$TMP/urls.txt"
 
 # 3. Join. Same codec parameters throughout, so this is a stream copy.
