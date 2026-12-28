@@ -31,7 +31,18 @@ case "$ID" in
     printf '%s' "تلاوة عاقب عزيز" > "$DIR/credit.txt"
     ;;
   omar)
-    cp assets/omar-rabie-maryam-clean.mp3 "$OUT"
+    # All nine recordings on his reciter page, in the order the page lists them,
+    # joined into one bed the stream loops.
+    BASE="https://yallanzaker.byethost10.com/reciters/audio"
+    TMPD=$(mktemp -d)
+    i=0
+    for f in maryam1 maryam2 baqara baqara2 muzzammil naziat shuara sharh yusuf; do
+      i=$((i+1))
+      curl -fsSL --retry 3 -o "$TMPD/p$i.mp3" "$BASE/$f.mp3"
+      printf "file '%s'\n" "$TMPD/p$i.mp3" >> "$TMPD/list.txt"
+    done
+    ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i "$TMPD/list.txt" -c:a libmp3lame -b:a 128k "$OUT"
+    rm -rf "$TMPD"
     printf '%s' "تلاوة عمر ربيع" > "$DIR/credit.txt"
     ;;
   khazi)
