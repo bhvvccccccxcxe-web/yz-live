@@ -20,7 +20,6 @@ on:
         default: 'all'
 jobs:
   stream:
-    if: inputs.reciters == 'all' || contains(inputs.reciters, matrix.id)
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
@@ -42,7 +41,6 @@ jobs:
           - id: aqib
           - id: omar
           - id: khazi
-          - id: awaysheh
     steps:
       - uses: actions/checkout@v4
 
