@@ -130,7 +130,7 @@ for attempt in $(seq 1 40); do
     ${RDIN[@]+"${RDIN[@]}"} \
     ${VIN[@]+"${VIN[@]}"} \
     -filter_complex "${VCHAIN};${ACHAIN}" \
-    -map "[v]" -map "[a]" -r ${VFPS} -c:v libx264 -preset veryfast -profile:v high -level 4.1 -pix_fmt yuv420p -g 60 -keyint_min 30 -sc_threshold 0 \
+    -map "[v]" -map "[a]" -r ${VFPS} -c:v libx264 -preset veryfast -profile:v high -level 4.1 -pix_fmt yuv420p -g 30 -keyint_min 30 -sc_threshold 0 -force_key_frames "expr:gte(t,n_forced*3)" \
     -b:v ${VBIT} -maxrate ${VBIT} -bufsize 1200k \
     -c:a aac -b:a 128k -ar 48000 -ac 2 \
     -t "$DUR" -f flv "rtmp://a.rtmp.youtube.com/live2/$KEY" || true
