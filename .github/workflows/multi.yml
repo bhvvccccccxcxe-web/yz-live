@@ -15,8 +15,12 @@ on:
       duration:
         description: 'seconds to stream'
         default: '2400'
+      reciters:
+        description: "comma list of reciter ids to start, or 'all'"
+        default: 'all'
 jobs:
   stream:
+    if: inputs.reciters == 'all' || contains(inputs.reciters, matrix.id)
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
