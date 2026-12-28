@@ -1,5 +1,12 @@
 set -o pipefail
 YT_KEY="${KEY:?no stream key}"
+# Light encode so viewers on weak connections do not buffer:
+# 20 fps, 640x360, ~600 kbps. Override with VSIZE/VFPS/VBIT if needed.
+VSIZE="${VSIZE:-640:360}"
+VFPS="${VFPS:-20}"
+VBIT="${VBIT:-600k}"
+VPRE="${VPRE:-960:540}"
+VSRC="${VSRC:-1920x1080}"
 # The guest's surah sets its own clock: his window and the gap that
 # follows are both exactly as long as the file, so the alternation
 # stays in phase however long the recording is.
@@ -7,7 +14,7 @@ BG="${BG:-loop1080.mp4}"
 # The custom break sits at the wall-clock :50 of the hour. While it is on
 # screen the clip owns the sound too: the recitation is muted for exactly
 # that window and the clip's own track plays at full level.
-VCHAIN="[0:v]fps=30,scale=1920:1080:flags=lanczos,format=rgba[bg];[1:v]fps=1[ov];[bg][ov]overlay=0:0:format=auto:shortest=0,scale=854:480:flags=lanczos,format=yuv420p[v]"
+VCHAIN="[0:v]fps=${VFPS},scale=${VPRE}:flags=fast_bilinear,format=rgba[bg];[1:v]fps=1,scale=${VPRE}[ov];[bg][ov]overlay=0:0:format=auto:shortest=0,scale=${VSIZE},format=yuv420p[v]"
 echo "background input: ${BG}"
 echo "streaming for ${DUR}s"
 for attempt in $(seq 1 40); do
@@ -77,7 +84,7 @@ for attempt in $(seq 1 40); do
     OVEN=":enable='not(between(t,${CB_AT_S},$((CB_AT_S + CB_LEN_S2))))'"
     echo "overlay hidden on the picture timeline from t=${CB_AT_S}s to $((CB_AT_S + CB_LEN_S2))s"
   fi
-  VCHAIN="[0:v]fps=30,scale=1920:1080:flags=lanczos,format=rgba[bg];[1:v]fps=1[ov];[bg][ov]overlay=0:0:format=auto:shortest=0${OVEN},scale=854:480:flags=lanczos,format=yuv420p[v]"
+  VCHAIN="[0:v]fps=${VFPS},scale=${VPRE}:flags=fast_bilinear,format=rgba[bg];[1:v]fps=1,scale=${VPRE}[ov];[bg][ov]overlay=0:0:format=auto:shortest=0${OVEN},scale=${VSIZE},format=yuv420p[v]"
   # The voice-only bed has nothing under it, so it plays at full
   # level: the 0.6 that keeps a music bed behind a recitation is
   # wrong when the message is the only thing on air.
@@ -117,14 +124,14 @@ for attempt in $(seq 1 40); do
   echo "credit on screen: ${CREDIT_TEXT:-none}"
   python3 gen.py $((DUR + 300)) | ffmpeg -hide_banner -loglevel warning -stats \
     -re -stream_loop -1 -i "${BGIN}" \
-    -f rawvideo -pix_fmt rgba -s 1920x1080 -r 1 -i pipe:0 \
+    -f rawvideo -pix_fmt rgba -s ${VSRC:-1920x1080} -r 1 -i pipe:0 \
     -re -stream_loop -1 -i "${AUDIO:-audio/recitation.mp3}" \
     ${CAUD[@]+"${CAUD[@]}"} \
     ${RDIN[@]+"${RDIN[@]}"} \
     ${VIN[@]+"${VIN[@]}"} \
     -filter_complex "${VCHAIN};${ACHAIN}" \
-    -map "[v]" -map "[a]" -r 30 -c:v libx264 -preset veryfast -profile:v high -level 4.1 -pix_fmt yuv420p -g 60 -keyint_min 30 -sc_threshold 0 \
-    -b:v 1000k -maxrate 1100k -bufsize 2000k \
+    -map "[v]" -map "[a]" -r ${VFPS} -c:v libx264 -preset veryfast -profile:v high -level 4.1 -pix_fmt yuv420p -g 60 -keyint_min 30 -sc_threshold 0 \
+    -b:v ${VBIT} -maxrate ${VBIT} -bufsize 1200k \
     -c:a aac -b:a 128k -ar 48000 -ac 2 \
     -t "$DUR" -f flv "rtmp://a.rtmp.youtube.com/live2/$KEY" || true
   ELAPSED=$(( $(date +%s) - START ))
