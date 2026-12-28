@@ -83,8 +83,19 @@ jobs:
           echo "another multi run is still streaming - skipping this fire"
           echo "skip=true" >> "$GITHUB_OUTPUT"
 
+      - name: Wait for slot
+        id: slot
+        if: github.event_name == 'schedule' && steps.gate.outputs.skip != 'true'
+        run: |
+          OUT=$(python3 scripts/slot.py)
+          DELAY=$(echo "$OUT" | cut -d' ' -f1)
+          DUR=$(echo "$OUT" | cut -d' ' -f2)
+          echo "slot: waiting ${DELAY}s then streaming ${DUR}s"
+          sleep "$DELAY"
+          echo "duration=${DUR}" >> "$GITHUB_OUTPUT"
+
       - name: Stream
         if: steps.gate.outputs.skip != 'true'
         env:
-          DUR: ${{ inputs.duration || '21000' }}
+          DUR: ${{ steps.slot.outputs.duration || inputs.duration || '21000' }}
         run: bash scripts/stream_one.sh
