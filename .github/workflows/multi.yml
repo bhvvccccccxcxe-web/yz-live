@@ -38,8 +38,8 @@ jobs:
       max-parallel: 10
       matrix:
         include:
-          - id: minshawi
-          - id: khazi
+          - id: omar
+          - id: aqib
     steps:
       - uses: actions/checkout@v4
 
