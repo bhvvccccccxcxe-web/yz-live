@@ -3,8 +3,8 @@
 # Free licences, stated on each source page:
 #   aqib     CC0, uploaded by the reciter himself on Wikimedia Commons
 #   omar     Omar Rabie's own recording, published on yallanzaker (owner holds permission)
-#   khazi    CC0, uploaded by the reciter himself on archive.org
-#   awaysheh CC0, uploaded by the reciter himself on archive.org
+#   khazi    CC0, uploaded by the reciter himself on archive.org (creator field
+#            names him; never an anonymous uploader)
 # Usage: bash scripts/build_bed.sh <id> [out.mp3]
 set -euo pipefail
 ID="${1:?reciter id}"
@@ -50,10 +50,6 @@ case "$ID" in
   khazi)
     ia_download "6.-surah-al-anaam" "ana" "$OUT"
     printf '%s' "تلاوة خازي محمد أويس" > "$DIR/credit.txt"
-    ;;
-  awaysheh)
-    ia_download "01-04" "01-04.mp3" "$OUT"
-    printf '%s' "تلاوة عويشة" > "$DIR/credit.txt"
     ;;
   *)
     echo "build_bed: unknown reciter '$ID'"; exit 1;;
