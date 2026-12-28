@@ -81,7 +81,9 @@ done < "$TMP/urls.txt"
 ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i "$TMP/list.txt" -c copy "$TMP/bed.mp3"
 DUR="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$TMP/bed.mp3")"
 echo "build_recitation: bed duration=${DUR}s from $n chapters"
-awk -v d="$DUR" -v w="$WANT" 'BEGIN{ if (d + 0 < w + 0) { print "build_recitation: " d "s is shorter than one run (" w "s)"; exit 1 } }'
+# The stream feeds this file with -stream_loop -1, so a bed shorter than
+# one run still covers it. Warn instead of failing the job.
+awk -v d="$DUR" -v w="$WANT" 'BEGIN{ if (d + 0 < w + 0) { print "build_recitation: " d "s is shorter than one run (" w "s) - the stream loops it" } }'
 mkdir -p "$(dirname "$OUT")"
 mv "$TMP/bed.mp3" "$OUT"
 echo "build_recitation: ok -> $OUT"

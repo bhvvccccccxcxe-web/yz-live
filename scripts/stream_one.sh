@@ -89,7 +89,7 @@ for attempt in $(seq 1 40); do
   # level: the 0.6 that keeps a music bed behind a recitation is
   # wrong when the message is the only thing on air.
   case "${AUDIO:-}" in
-    audio/voice-only.mp3|audio/omar.mp3) ACHAIN="${ACHAIN//volume=0.6/volume=1.0}" ;;
+    audio/voice-only.mp3|audio/omar.mp3|audio/bed.mp3) ACHAIN="${ACHAIN//volume=0.6/volume=1.0}" ;;
   esac
   # The guest reciter rides as a second looping input. His window is
   # the first 495s of every 990s: the bed drops to silence there and
