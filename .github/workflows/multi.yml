@@ -1,0 +1,65 @@
+name: multi
+# One job per reciter, each pushing its own stream key, so several live streams
+# run side by side on the channel with the same scene as the main live.
+# Keys live in the repository secret YT_KEYS as a JSON object {reciter: key}.
+permissions:
+  actions: read
+  contents: read
+on:
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: 'seconds to stream'
+        default: '2400'
+jobs:
+  stream:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      TZ: Africa/Cairo
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        include:
+          - id: aqib
+          - id: omar
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencies
+        run: |
+          command -v ffmpeg >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
+          python3 -c "import PIL" 2>/dev/null || pip install --quiet pillow
+          ffmpeg -version | head -1
+
+      - name: Bed and key
+        env:
+          KEYS: ${{ secrets.YT_KEYS }}
+          RID: ${{ matrix.id }}
+        run: |
+          set -euo pipefail
+          bash scripts/build_bed.sh "$RID" audio/bed.mp3
+          echo "AUDIO=audio/bed.mp3" >> "$GITHUB_ENV"
+          echo "CREDIT_TEXT=$(cat audio/credit.txt)" >> "$GITHUB_ENV"
+          KEY=$(printf '%s' "$KEYS" | python3 -c "import sys,json;print(json.load(sys.stdin)[sys.argv[1]])" "$RID")
+          [ -n "$KEY" ] || { echo "no key for $RID"; exit 1; }
+          echo "::add-mask::$KEY"
+          echo "KEY=$KEY" >> "$GITHUB_ENV"
+          echo "reciter $RID ready" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Scene
+        run: |
+          set -euo pipefail
+          if [ -f scene/break-start.mp4 ] && [ -f scene/break-hold.png ] && [ -f scene/break-end.mp4 ]; then
+            if bash scripts/build_cycle.sh loop1080.mp4 scene/break-start1080.mp4 scene/break-hold1080.png scene/break-end1080.mp4 cycle.mp4; then
+              echo "BG=cycle.mp4" >> "$GITHUB_ENV"
+            else
+              echo "cycle build failed - streaming the study clip alone"
+            fi
+          fi
+
+      - name: Stream
+        env:
+          DUR: ${{ inputs.duration }}
+        run: bash scripts/stream_one.sh
