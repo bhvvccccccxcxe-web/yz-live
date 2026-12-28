@@ -31,9 +31,11 @@ case "$ID" in
     printf '%s' "تلاوة عاقب عزيز" > "$DIR/credit.txt"
     ;;
   omar)
-    # The committed take of his Maryam, from the top of the approved recording.
+    # Surah Maryam, the full take. The 4.5-minute "clean" cut that used to sit
+    # here was a continuous noise/music file with no pauses at all - Ahmed
+    # listened to both and confirmed it was not recitation, so it is gone.
     # No network in this path: the stream never waits on the site.
-    cp assets/omar-rabie-maryam-clean.mp3 "$OUT"
+    cp assets/guest-maryam.mp3 "$OUT"
     printf '%s' "تلاوة عمر ربيع" > "$DIR/credit.txt"
     ;;
   khazi)
