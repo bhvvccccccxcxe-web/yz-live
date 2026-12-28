@@ -39,9 +39,6 @@ jobs:
       matrix:
         include:
           - id: aqib
-          - id: omar
-          - id: khazi
-          - id: awaysheh
     steps:
       - uses: actions/checkout@v4
 
