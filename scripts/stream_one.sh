@@ -1,4 +1,5 @@
 set -o pipefail
+YT_KEY="${KEY:?no stream key}"
 # The guest's surah sets its own clock: his window and the gap that
 # follows are both exactly as long as the file, so the alternation
 # stays in phase however long the recording is.
@@ -125,7 +126,7 @@ for attempt in $(seq 1 40); do
     -map "[v]" -map "[a]" -r 30 -c:v libx264 -preset veryfast -profile:v high -level 4.1 -pix_fmt yuv420p -g 60 -keyint_min 30 -sc_threshold 0 \
     -b:v 1000k -maxrate 1100k -bufsize 2000k \
     -c:a aac -b:a 128k -ar 48000 -ac 2 \
-    -t "$DUR" -f flv "rtmp://a.rtmp.youtube.com/live2/$YT_KEY" || true
+    -t "$DUR" -f flv "rtmp://a.rtmp.youtube.com/live2/$KEY" || true
   ELAPSED=$(( $(date +%s) - START ))
   if [ "$ELAPSED" -ge $((DUR - 15)) ]; then
     echo "streamed the full ${DUR}s, done"
