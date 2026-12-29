@@ -39,7 +39,41 @@ on:
         description: 'true = play assets/voice-note.mp3 once at the head of the run, over the recitation'
         default: 'false'
 jobs:
+  # A hand-over run is dispatched the moment the previous one stops streaming,
+  # which is a few minutes before a break. This tiny job holds that run until
+  # the boundary, so the stream comes back at the break and the streaming job
+  # still gets its full six hours (a single job cannot both wait and stream a
+  # full slot: GitHub kills a job at 360 minutes).
+  align:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Hold until the next break boundary
+        run: |
+          set -o pipefail
+          python3 - <<'PY'
+          import os, time
+          OFFSET = int(os.environ.get("CAIRO_OFFSET_SECONDS", "7200"))
+          BOUNDARIES = (3, 9, 15, 21)
+          now = int(time.time()) + OFFSET
+          day = now - (now % 86400)
+          nxt = None
+          for d in (0, 1):
+              for h in BOUNDARIES:
+                  t = day + d * 86400 + h * 3600
+                  if t > now and (nxt is None or t < nxt):
+                      nxt = t
+          delay = (nxt - now) if nxt else 0
+          # A late cron fire or a run that starts mid-slot must stream now, not
+          # sit here for hours: only hold when the boundary is close.
+          if delay > 3600 or delay < 0:
+              delay = 0
+          print("holding %ds until the next boundary" % delay, flush=True)
+          time.sleep(delay)
+          PY
+
   stream:
+    needs: align
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
