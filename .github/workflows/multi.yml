@@ -114,12 +114,15 @@ jobs:
         id: stream
         if: steps.gate.outputs.skip != 'true'
         env:
-          DUR: ${{ steps.slot.outputs.duration || inputs.duration || '21000' }}
+          DUR: ${{ steps.slot.outputs.duration || inputs.duration || '19800' }}
         run: bash scripts/stream_one.sh
 
   # The cron on this repo fires late or not at all, so a run that finished its
   # hours hands the baton to the next one itself. The cron stays as the backup
   # for a job that dies before it gets here.
+  # 19800s (5h30) leaves half an hour under the 6h job cap: a run that ends at
+  # the cap is cancelled by GitHub, its hand-over never fires, and every stream
+  # stays dark until someone notices.
   handover:
     needs: stream
     if: always() && needs.stream.result == 'success'
@@ -134,7 +137,7 @@ jobs:
             -H "Authorization: Bearer ${GH_TOKEN}" \
             -H "Accept: application/vnd.github+json" \
             -H "Content-Type: application/json" \
-            -d '{"ref":"main","inputs":{"duration":"21000","reciters":"all"}}' \
+            -d '{"ref":"main","inputs":{"duration":"19800","reciters":"all"}}' \
             "https://api.github.com/repos/${{ github.repository }}/actions/workflows/multi.yml/dispatches")
           echo "handover dispatch: ${CODE}"
           cat /tmp/handover.json || true

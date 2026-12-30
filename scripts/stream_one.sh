@@ -122,6 +122,9 @@ for attempt in $(seq 1 40); do
     audio/voice-only.mp3) export CREDIT_TEXT="" ;;
   esac
   echo "credit on screen: ${CREDIT_TEXT:-none}"
+  # rw_timeout: a socket that stops answering must fail the write, not block
+  # forever. Without it ffmpeg sits in write() until GitHub kills the job at
+  # six hours, the hand-over never fires, and the other streams stay down.
   python3 gen.py $((DUR + 300)) | ffmpeg -hide_banner -loglevel warning -stats \
     -re -stream_loop -1 -i "${BGIN}" \
     -f rawvideo -pix_fmt rgba -s ${VSRC:-1920x1080} -r 1 -i pipe:0 \
@@ -133,6 +136,7 @@ for attempt in $(seq 1 40); do
     -map "[v]" -map "[a]" -r ${VFPS} -c:v libx264 -preset veryfast -profile:v high -level 4.1 -pix_fmt yuv420p -g 30 -keyint_min 30 -sc_threshold 0 -force_key_frames "expr:gte(t,n_forced*3)" \
     -b:v ${VBIT} -maxrate ${VBIT} -bufsize 1200k \
     -c:a aac -b:a 128k -ar 48000 -ac 2 \
+    -rw_timeout 30000000 \
     -t "$DUR" -f flv "rtmp://a.rtmp.youtube.com/live2/$KEY" || true
   ELAPSED=$(( $(date +%s) - START ))
   if [ "$ELAPSED" -ge $((DUR - 15)) ]; then
