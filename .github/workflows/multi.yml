@@ -23,6 +23,15 @@ jobs:
   stream:
     runs-on: ubuntu-latest
     timeout-minutes: 360
+    # One encoder per stream key, ever: a second run that starts while this one
+    # still streams the same reciter waits here instead of pushing a duplicate
+    # stream at the same key (YouTube answers that with "more than one stream"
+    # and a bad health state).
+    concurrency:
+      group: yz-multi-${{ matrix.id }}
+      cancel-in-progress: false
+    # A manual single-reciter dispatch must not start the other two.
+    if: ${{ inputs.reciters == 'all' || contains(format(',{0},', inputs.reciters), format(',{0},', matrix.id)) }}
     env:
       TZ: Africa/Cairo
       VSRC: '480x270'
