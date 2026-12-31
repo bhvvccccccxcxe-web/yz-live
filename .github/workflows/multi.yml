@@ -30,8 +30,6 @@ jobs:
     concurrency:
       group: yz-multi-${{ matrix.id }}
       cancel-in-progress: false
-    # A manual single-reciter dispatch must not start the other two.
-    if: ${{ inputs.reciters == 'all' || contains(format(',{0},', inputs.reciters), format(',{0},', matrix.id)) }}
     env:
       TZ: Africa/Cairo
       VSRC: '480x270'
