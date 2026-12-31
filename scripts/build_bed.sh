@@ -12,6 +12,16 @@ OUT="${2:-audio/bed.mp3}"
 DIR="$(dirname "$OUT")"
 mkdir -p "$DIR"
 
+# The runner caches the built bed between runs: khazi's comes from 115 files on
+# Commons and takes a quarter of an hour to fetch, which kept his stream dark
+# long after the other two were back. A cached bed is the same file, so reuse
+# it and skip the download.
+if [ -s "$OUT" ] && [ -s "$DIR/credit.txt" ] && [ "${FORCE_BED:-0}" != "1" ]; then
+  D=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$OUT" 2>/dev/null || echo "?")
+  echo "build_bed: reusing cached $OUT (${D}s) credit=$(cat "$DIR/credit.txt")"
+  exit 0
+fi
+
 ia_download() { # item-id, filename match, out
   local item="$1" match="$2" out="$3"
   local url

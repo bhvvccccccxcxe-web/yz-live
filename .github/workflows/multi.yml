@@ -60,6 +60,14 @@ jobs:
           python3 -c "import PIL" 2>/dev/null || pip install --quiet pillow
           ffmpeg -version | head -1
 
+      - name: Cache the bed
+        uses: actions/cache@v4
+        with:
+          path: |
+            audio/bed.mp3
+            audio/credit.txt
+          key: bed-${{ matrix.id }}-${{ hashFiles('scripts/build_bed.sh','scripts/build_commons_category.sh','scripts/build_recitation_commons.sh') }}
+
       - name: Bed and key
         env:
           KEYS: ${{ secrets.YT_KEYS }}
@@ -126,18 +134,13 @@ jobs:
           DUR: ${{ steps.slot.outputs.duration || inputs.duration || '19800' }}
         run: bash scripts/stream_one.sh
 
-  # The cron on this repo fires late or not at all, so a run that finished its
-  # hours hands the baton to the next one itself. The cron stays as the backup
-  # for a job that dies before it gets here.
-  # 19800s (5h30) leaves half an hour under the 6h job cap: a run that ends at
-  # the cap is cancelled by GitHub, its hand-over never fires, and every stream
-  # stays dark until someone notices.
-  handover:
-    needs: stream
-    if: always() && needs.stream.result == 'success'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Hand over to the next run
+      # One reciter starts the next round for all three, the moment its own
+      # hours are up. Waiting for the whole matrix (which used to include a
+      # quarter-hour bed download) kept the others dark until the slowest job
+      # closed. The per-reciter concurrency group means the replacement for a
+      # reciter still streaming waits for it instead of colliding.
+      - name: Start the next round
+        if: always() && matrix.id == 'omar' && steps.stream.outcome == 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
