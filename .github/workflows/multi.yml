@@ -52,13 +52,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # A job-level if cannot see matrix.id, so the reciters input is applied
+      # here: every later step is skipped unless this reciter was asked for.
+      # That is what lets one reciter restart itself alone.
+      - name: Filter to the requested reciters
+        id: filter
+        run: |
+          set -euo pipefail
+          WANT="${{ inputs.reciters }}"
+          if [ -z "$WANT" ] || [ "$WANT" = "all" ]; then exit 0; fi
+          case ",$WANT," in
+            *",${{ matrix.id }},"*) echo "${{ matrix.id }} is in $WANT";;
+            *) echo "skip=true" >> "$GITHUB_OUTPUT"; echo "${{ matrix.id }} not in $WANT - nothing to do";;
+          esac
+
       - name: Dependencies
+        if: steps.filter.outputs.skip != 'true'
         run: |
           command -v ffmpeg >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
           python3 -c "import PIL" 2>/dev/null || pip install --quiet pillow
           ffmpeg -version | head -1
 
       - name: Cache the bed
+        if: steps.filter.outputs.skip != 'true'
         uses: actions/cache@v4
         with:
           path: |
@@ -67,6 +83,7 @@ jobs:
           key: bed-${{ matrix.id }}-${{ hashFiles('scripts/build_bed.sh','scripts/build_commons_category.sh','scripts/build_recitation_commons.sh') }}
 
       - name: Bed and key
+        if: steps.filter.outputs.skip != 'true'
         env:
           KEYS: ${{ secrets.YT_KEYS }}
           RID: ${{ matrix.id }}
@@ -81,9 +98,11 @@ jobs:
           [ -n "$KEY" ] || { echo "no key for $RID"; exit 1; }
           echo "::add-mask::$KEY"
           echo "KEY=$KEY" >> "$GITHUB_ENV"
+          echo "START_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
           echo "reciter $RID ready" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Scene
+        if: steps.filter.outputs.skip != 'true'
         run: |
           set -euo pipefail
           if [ -f scene/break-start.mp4 ] && [ -f scene/break-hold.png ] && [ -f scene/break-end.mp4 ]; then
@@ -96,7 +115,7 @@ jobs:
 
       - name: Skip if this reciter is already streaming
         id: gate
-        if: github.event_name == 'schedule'
+        if: steps.filter.outputs.skip != 'true' && github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -116,7 +135,7 @@ jobs:
 
       - name: Wait for slot
         id: slot
-        if: github.event_name == 'schedule' && steps.gate.outputs.skip != 'true'
+        if: steps.filter.outputs.skip != 'true' && github.event_name == 'schedule' && steps.gate.outputs.skip != 'true'
         run: |
           OUT=$(python3 scripts/slot.py)
           DELAY=$(echo "$OUT" | cut -d' ' -f1)
@@ -127,28 +146,41 @@ jobs:
 
       - name: Stream
         id: stream
-        if: steps.gate.outputs.skip != 'true'
+        if: steps.filter.outputs.skip != 'true' && steps.gate.outputs.skip != 'true'
         env:
           DUR: ${{ steps.slot.outputs.duration || inputs.duration || '19800' }}
         run: bash scripts/stream_one.sh
 
-      # One reciter starts the next round for all three, the moment its own
-      # hours are up. Waiting for the whole matrix (which used to include a
-      # quarter-hour bed download) kept the others dark until the slowest job
-      # closed. The per-reciter concurrency group means the replacement for a
-      # reciter still streaming waits for it instead of colliding.
-      - name: Start the next round
-        if: always() && matrix.id == 'omar' && steps.stream.outcome == 'success'
+      # Each reciter hands the baton to itself the moment its own hours are up,
+      # whether it ended cleanly or died in the Stream step. Before this, only
+      # omar dispatched the next round: a failed aqib or khazi job left that
+      # stream dark for hours, and a failed omar job left all three dark until
+      # the watchdog noticed. The dispatch asks for this reciter alone, and the
+      # per-reciter concurrency group makes the replacement wait for the old
+      # job to close instead of pushing a second encoder at the same key.
+      # Nothing restarts unless this job actually streamed: a fast failure
+      # (missing key, bad bed) would otherwise re-dispatch in a tight loop.
+      - name: Restart this reciter
+        if: always() && steps.filter.outputs.skip != 'true' && (steps.stream.outcome == 'success' || steps.stream.outcome == 'failure')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RID: ${{ matrix.id }}
         run: |
           set -o pipefail
+          NOW=$(date +%s)
+          START=${START_EPOCH:-0}
+          RAN=$(( NOW - START ))
+          echo "$RID streamed ${RAN}s before this job ended"
+          if [ "$START" -eq 0 ] || [ "$RAN" -lt 300 ]; then
+            echo "too short to be a real round - leaving the restart to the watchdog"
+            exit 0
+          fi
           CODE=$(curl -s -o /tmp/handover.json -w '%{http_code}' -X POST \
             -H "Authorization: Bearer ${GH_TOKEN}" \
             -H "Accept: application/vnd.github+json" \
             -H "Content-Type: application/json" \
-            -d '{"ref":"main","inputs":{"duration":"19800","reciters":"all"}}' \
+            -d "{\"ref\":\"main\",\"inputs\":{\"duration\":\"19800\",\"reciters\":\"${RID}\"}}" \
             "https://api.github.com/repos/${{ github.repository }}/actions/workflows/multi.yml/dispatches")
-          echo "handover dispatch: ${CODE}"
+          echo "handover dispatch for ${RID}: ${CODE}"
           cat /tmp/handover.json || true
           [ "${CODE}" = "204" ] || [ "${CODE}" = "200" ]
